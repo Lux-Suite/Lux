@@ -89,3 +89,118 @@
   --lux-selected: rgb(105 165 255 / 16%);
   --lux-selected-border: rgb(105 165 255 / 35%);
 }
+
+
+/* Re-styling NuxtUI components to better match Lux*/
+[role="menu"],
+.lux-popover {
+  color: var(--ui-text, #bac2ce) !important;
+  background: rgb(12 18 32 / 88%) !important;
+
+  backdrop-filter: blur(var(--lux-glass-blur, 18px)) saturate(120%);
+  -webkit-backdrop-filter: blur(var(--lux-glass-blur, 18px)) saturate(120%);
+
+  border: 1px solid var(--lux-glass-border, rgb(180 195 225 / 14%)) !important;
+  border-radius: 10px !important;
+
+  /* Replace Nuxt UI's ring with the glass border. */
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 30%),
+    inset 0 1px 0 rgb(255 255 255 / 4%) !important;
+}
+
+[role="menu"] {
+  min-width: 190px;
+  padding: 4px !important;
+  font: 12px / 1.5 system-ui, sans-serif;
+}
+
+/* Menu entries, including checkbox and radio entries */
+[role="menu"] :is(
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"]
+) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+
+  min-height: 30px;
+  padding: 6px 9px !important;
+
+  border-radius: 6px !important;
+  outline: none;
+  color: var(--ui-text, #bac2ce);
+  background: transparent !important;
+
+  font-size: 12px;
+  cursor: default;
+
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+/* Nuxt UI uses a pseudo-element for some item backgrounds. */
+[role="menu"] :is(
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"]
+)::before {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Pointer, keyboard, and open-submenu highlights */
+[role="menu"] :is(
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"]
+):is(
+  [data-highlighted],
+  [data-state="open"]
+):not([data-disabled]) {
+  color: var(--ui-text-highlighted, #e0e7f0);
+  background: var(--lux-hover, rgb(105 165 255 / 13%)) !important;
+}
+
+/* Keep icons consistent with the explorer. */
+[role="menu"] [role^="menuitem"] .iconify {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--ui-text-muted, #94a3b8);
+}
+
+[role="menu"] [role^="menuitem"][data-highlighted] .iconify {
+  color: inherit;
+}
+
+/* Disabled entries */
+[role="menu"] [role^="menuitem"][data-disabled] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Separators between groups */
+[role="menu"] [role="separator"] {
+  height: 1px;
+  margin: 5px 6px !important;
+  border: 0 !important;
+  background: var(--lux-glass-border, rgb(180 195 225 / 12%)) !important;
+}
+
+/* Shortcut hints */
+[role="menu"] kbd {
+  border: 0 !important;
+  box-shadow: none !important;
+  color: var(--ui-text-muted, #94a3b8);
+  background: rgb(255 255 255 / 5%) !important;
+  font-size: 10px;
+}
+
+[role="menu"] {
+  background: rgb(12 18 32 / 65%) !important;
+  border-color: rgb(180 195 225 / 14%) !important;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 20%) !important;
+}

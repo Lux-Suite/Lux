@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { IconLayoutColumns, IconDots } from '@tabler/icons-vue'
-import { monaco, highlightingReady, getLanguage } from '../../monaco'
+import { monaco, highlightingReady, getLanguage } from '../../util/monaco'
 import { invoke } from '@tauri-apps/api/core'
 import { emit as emitEvent } from '@tauri-apps/api/event'
-import { connectTypeScript } from '../../typescript'
+import { connectTypeScript } from '../../util/typescript'
 
 const props = defineProps<{
     path: string
@@ -33,6 +33,7 @@ const isUnsaved = ref(false)
 let editor: monaco.editor.IStandaloneCodeEditor | undefined
 let model: monaco.editor.ITextModel | undefined
 let changeListener: monaco.IDisposable | undefined
+let saveAction: monaco.IDisposable | undefined
 let savedVersion: number | undefined
 let unmounted = false
 let languageService: monaco.IDisposable | undefined
@@ -163,12 +164,12 @@ onMounted(async () => {
             },
         })
 
-        editor.addCommand(
-            monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS,
-            () => {
-                void saveFile()
-            },
-        )
+        saveAction = editor.addAction({
+            id: 'save-file',
+            label: 'Save File',
+            keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+            run: () => saveFile(),
+        })
 
         editor.onDidFocusEditorText(() => emit('activate'))
         await connectLanguageService()
@@ -180,6 +181,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
     unmounted = true
     window.removeEventListener('keydown', handleSave)
+    saveAction?.dispose()
     changeListener?.dispose()
     languageService?.dispose()
     editor?.dispose()

@@ -28,5 +28,15 @@
     "id": "rust",
     "grammar": "rust",
     "extensions": [".rs"]
+  },
+  {
+    "id": "markdown",
+    "grammar": "markdown",
+    "extensions": [".md", ".markdown"]
+  },
+  {
+    "id": "css",
+    "grammar": "css",
+    "extensions": [".css"]
   }
 ]

@@ -12,9 +12,13 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     EditorPanel: typeof import('./src/components/workspace/EditorPanel.vue')['default']
-    ExplorerPanel: typeof import('./src/components/workspace/ExplorerPanel.vue')['default']
+    FileExplorer: typeof import('./src/components/workspace/Sidebar/FileExplorer.vue')['default']
+    GitInterface: typeof import('./src/components/workspace/Sidebar/GitInterface.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SearchExplorer: typeof import('./src/components/workspace/Sidebar/SearchExplorer.vue')['default']
+    SettingsModal: typeof import('./src/components/workspace/SettingsModal.vue')['default']
+    SidebarPanel: typeof import('./src/components/workspace/SidebarPanel.vue')['default']
     TerminalPanel: typeof import('./src/components/workspace/TerminalPanel.vue')['default']
     Titlebar: typeof import('./src/components/app/titlebar.vue')['default']
     UApp: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/App.vue')['default']
@@ -23,6 +27,7 @@ declare module 'vue' {
     UDropdownMenu: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/DropdownMenu.vue')['default']
     UIcon: typeof import('./node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UInput: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
+    UModal: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Modal.vue')['default']
     UTree: typeof import('./node_modules/@nuxt/ui/dist/runtime/components/Tree.vue')['default']
   }
 }

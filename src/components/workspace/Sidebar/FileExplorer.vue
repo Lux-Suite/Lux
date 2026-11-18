@@ -11,7 +11,6 @@ import {
 } from 'vue'
 import type {
   ContextMenuItem,
-  DropdownMenuItem,
   TreeItem,
 } from '@nuxt/ui'
 import { useSortable } from '@vueuse/integrations/useSortable'
@@ -19,26 +18,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog'
 import { join } from '@tauri-apps/api/path'
-import { getFileIcon } from "../../file-icons"
-
-interface DirectoryEntry {
-  name: string
-  path: string
-  isDirectory: boolean
-}
-
-interface ExplorerItem extends TreeItem {
-  path: string
-  isDirectory: boolean
-  isDraft?: boolean
-  children?: ExplorerItem[]
-}
-
-interface MovedEntry {
-  oldPath: string
-  newPath: string
-  isDirectory: boolean
-}
+import { getFileIcon } from "../../../util/file-icons"
 
 const props = defineProps<{
   activePath: string | null
@@ -49,7 +29,14 @@ const emit = defineEmits<{
   'open-file': [path: string]
   'entry-deleted': [path: string]
   'entry-moved': [entry: MovedEntry]
+  'open-settings': []
 }>()
+
+interface DirectoryEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+}
 
 const tree = useTemplateRef<HTMLElement>('tree')
 const explorerContent = useTemplateRef<HTMLElement>('explorerContent')
@@ -145,6 +132,8 @@ function findParent(
   return undefined
 }
 
+
+
 async function openProject() {
   if (creatingFile.value || movingEntry.value || draggingPath.value) return
 
@@ -159,11 +148,22 @@ async function openProject() {
 
     if (typeof selected !== 'string') return
 
-    const entries = await invoke<DirectoryEntry[]>('read_directory', {
+    let entries = await invoke<DirectoryEntry[]>('read_directory', {
       path: selected,
     })
 
     files.value = entries.map(toTreeItem)
+    if (!files.value.some(file => file.label === ".lux")) {
+      invoke<DirectoryEntry[]>('create_directory', {
+        path: `${selected}/.lux`,
+      })
+      files.value.push({
+        label: '.lux',
+        path: `${selected}/.lux`,
+        isDirectory: true,
+        icon: undefined,
+      })
+    }
     refreshTree()
     projectPath.value = selected
     emit('project-opened', selected)
@@ -678,14 +678,19 @@ onUnmounted(() => {
   stopTracking
 });
 
-const items: DropdownMenuItem[][] = [
-  [
-    {
-      label: 'Open Project',
-      onSelect: () => openProject(),
-    },
-  ],
-]
+
+interface ExplorerItem extends TreeItem {
+  path: string
+  isDirectory: boolean
+  isDraft?: boolean
+  children?: ExplorerItem[]
+}
+
+interface MovedEntry {
+  oldPath: string
+  newPath: string
+  isDirectory: boolean
+}
 
 const creationItems: ContextMenuItem[] = [
   {
@@ -713,76 +718,48 @@ const contextItems: ContextMenuItem[] = [
     onSelect: () => delete_filedir(),
   },
 ]
+
+defineExpose({ openProject })
 </script>
 
 <template>
-  <main class="explorer">
-    <div class="titlebar">
-      <UDropdownMenu :items="items" :content="{ align: 'start', side: 'right' }">
-        <UButton color="neutral" variant="link" trailing-icon="i-tabler-menu-2" aria-label="Project menu" />
-      </UDropdownMenu>
+  <div ref="explorerContent" class="explorer-content">
+    <UTree ref="tree" trailing-icon="none" v-model:expanded="expanded" :nested="false" :unmount-on-hide="true"
+      :items="files" :model-value="selectedFile" :get-key="(item: ExplorerItem) => item.path" @select="onItemSelect">
+      <template #item="{ item, expanded: isExpanded }">
+        <div v-if="item.isDraft || renamingPath === item.path" class="explorer-entry" data-draft @click.stop
+          @dblclick.stop @pointerdown.stop @keydown.stop>
+          <UIcon :name="item.isDirectory ? 'i-tabler-folder' : 'i-tabler-file'" class="size-4 shrink-0" />
 
-      <p v-if="errorMessage" class="explorer-error">
-        {{ errorMessage }}
-      </p>
-    </div>
-
-    <div ref="explorerContent" class="explorer-content">
-      <UTree ref="tree" trailing-icon="none" v-model:expanded="expanded" :nested="false" :unmount-on-hide="true"
-        :items="files" :model-value="selectedFile" :get-key="(item: ExplorerItem) => item.path" @select="onItemSelect">
-        <template #item="{ item, expanded: isExpanded }">
-          <div v-if="item.isDraft || renamingPath === item.path" class="explorer-entry" data-draft @click.stop @dblclick.stop @pointerdown.stop
-            @keydown.stop>
-            <UIcon :name="item.isDirectory ? 'i-tabler-folder' : 'i-tabler-file'" class="size-4 shrink-0" />
-
-            <UInput v-model="value" autofocus size="xs" class="min-w-0 flex-1" :disabled="savingNewFile"
-              @keydown.enter.prevent="submitDraft(item)" @keydown.esc.prevent="cancelDraft(item)" />
-          </div>
-
-          <UContextMenu v-else :items="contextItems">
-            <div class="explorer-entry" :data-entry-path="item.path" :class="{
-              'explorer-drop-target': item.isDirectory && dropDirectory === item.path,
-            }" @contextmenu.capture="contextTarget = item">
-              <img :src="getFileIcon(item.label ?? '', item.isDirectory, isExpanded)" alt="" class="size-4 shrink-0" />
-
-              <span class="explorer-entry-label">
-                {{ item.label }}
-              </span>
-            </div>
-          </UContextMenu>
-        </template>
-      </UTree>
-
-      <UContextMenu v-if="projectPath" :items="creationItems">
-        <div data-project-root-drop class="explorer-root-drop" :class="{
-          'explorer-root-drop-active': draggingPath && dropDirectory === projectPath,
-        }" @contextmenu.capture="contextTarget = null">
-          <span v-if="draggingPath">Move to project root</span>
+          <UInput v-model="value" autofocus size="xs" class="min-w-0 flex-1" :disabled="savingNewFile"
+            @keydown.enter.prevent="submitDraft(item)" @keydown.esc.prevent="cancelDraft(item)" />
         </div>
-      </UContextMenu>
-    </div>
-  </main>
+
+        <UContextMenu v-else :items="contextItems">
+          <div class="explorer-entry" :data-entry-path="item.path" :class="{
+            'explorer-drop-target': item.isDirectory && dropDirectory === item.path,
+          }" @contextmenu.capture="contextTarget = item">
+            <img :src="getFileIcon(item.label ?? '', item.isDirectory, isExpanded)" alt="" class="size-4 shrink-0" />
+
+            <span class="explorer-entry-label">
+              {{ item.label }}
+            </span>
+          </div>
+        </UContextMenu>
+      </template>
+    </UTree>
+
+    <UContextMenu v-if="projectPath" :items="creationItems">
+      <div data-project-root-drop class="explorer-root-drop" :class="{
+        'explorer-root-drop-active': draggingPath && dropDirectory === projectPath,
+      }" @contextmenu.capture="contextTarget = null">
+        <span v-if="draggingPath">Move to project root</span>
+      </div>
+    </UContextMenu>
+  </div>
 </template>
 
 <style scoped>
-.explorer {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-  height: 32px;
-  margin: 6px 3px 0;
-  border-bottom: 1px solid var(--lux-glass-border);
-}
-
 .explorer-error {
   min-width: 0;
   margin: 0 8px;
@@ -801,38 +778,6 @@ const contextItems: ContextMenuItem[] = [
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(129 146 179 / 40%) transparent;
-}
-
-.explorer-content::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-.explorer-content::-webkit-scrollbar-track,
-.explorer-content::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-.explorer-content::-webkit-scrollbar-thumb {
-  background: rgb(129 146 179 / 40%);
-  border-radius: 999px;
-}
-
-.explorer-content::-webkit-scrollbar-thumb:hover {
-  background: rgb(105 165 255 / 65%);
-}
-
-.explorer-content::-webkit-scrollbar-button {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-@supports selector(::-webkit-scrollbar) {
-  .explorer-content {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-  }
 }
 
 .explorer-entry {
@@ -899,7 +844,6 @@ const contextItems: ContextMenuItem[] = [
 }
 </style>
 
-<!-- Sortable appends the floating preview to body, outside scoped styles. -->
 <style>
 .explorer-drag-preview {
   pointer-events: none !important;

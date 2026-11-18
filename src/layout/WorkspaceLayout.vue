@@ -15,7 +15,8 @@ import {
     type LayoutConfig,
 } from "golden-layout";
 import "golden-layout/dist/css/goldenlayout-base.css";
-import ExplorerPanel from "../components/workspace/ExplorerPanel.vue";
+import SidebarPanel from "../components/workspace/SidebarPanel.vue";
+import SettingsModal from "../components/workspace/SettingsModal.vue";
 import EditorPanel from "../components/workspace/EditorPanel.vue";
 import TerminalPanel from "../components/workspace/TerminalPanel.vue";
 import { emit } from "@tauri-apps/api/event";
@@ -39,6 +40,7 @@ const explorerTarget = shallowRef<HTMLElement | null>(null);
 const editors = shallowRef<EditorDestination[]>([]);
 const activePath = ref<string | null>(null);
 const projectPath = ref<string | null>(null);
+const settingsOpen = ref(false);
 
 function activateFile(path: string | null) {
     if (activePath.value === path) return;
@@ -108,10 +110,9 @@ function addWorkspacePanel(type: string, component: Component, title: string) {
         column.updateSize(false);
     }
 }
-// Allows the parent component to call this helper through a template ref.
 
 defineExpose({ addWorkspacePanel });
-// Kept outside onMounted so the template can call it.
+
 
 function findEditor(item: ContentItem): ComponentItem | undefined {
     if (item instanceof ComponentItem && item.componentType === "editor") {
@@ -343,7 +344,7 @@ onBeforeUnmount(() => {
 <template>
     <div ref="layoutContainer" class="workspace-layout">
         <Teleport v-if="explorerTarget" :to="explorerTarget">
-            <ExplorerPanel :active-path="activePath" @open-file="openFile" @entry-deleted="closeDeletedEditors" @project-opened="projectPath = $event" />
+            <SidebarPanel :active-path="activePath" @open-file="openFile" @entry-deleted="closeDeletedEditors" @project-opened="projectPath = $event" @open-settings="settingsOpen = true" />
         </Teleport>
         <Teleport v-for="editor in editors" :key="editor.id" :to="editor.target">
             <EditorPanel :path="editor.path" :active="activePath === editor.path" :project-path="projectPath"
@@ -353,6 +354,7 @@ onBeforeUnmount(() => {
             <component :is="panel.component" :project-path="projectPath" />
         </Teleport>
     </div>
+    <SettingsModal v-model:open="settingsOpen" />
 </template>
 
 <style scoped>

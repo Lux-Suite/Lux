@@ -2076,6 +2076,12 @@
     "folder-desktop-open": {
       "iconPath": "./../icons/folder-desktop-open.svg"
     },
+    "folder-lux": {
+      "iconPath": "./../icons/folder-lux.svg"
+    },
+    "folder-lux-open": {
+      "iconPath": "./../icons/folder-lux-open.svg"
+    },
     "folder-bluetooth": {
       "iconPath": "./../icons/folder-bluetooth.svg"
     },
@@ -8443,9 +8449,11 @@
     ".redislabs": "folder-redis",
     "_redislabs": "folder-redis",
     "-redislabs": "folder-redis",
-    "__redislabs__": "folder-redis"
+    "__redislabs__": "folder-redis",
+    ".lux": "folder-lux"
   },
   "folderNamesExpanded": {
+    ".lux": "folder-lux-open",
     "rust": "folder-rust-open",
     ".rust": "folder-rust-open",
     "_rust": "folder-rust-open",

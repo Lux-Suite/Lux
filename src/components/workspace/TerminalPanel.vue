@@ -12,7 +12,7 @@ const container = ref<HTMLDivElement | null>(null)
 const id = crypto.randomUUID()
 const terminal = new Terminal({
     allowTransparency: true,
-    fontFamily: 'Consolas, "Courier New", monospace',
+    fontFamily: '"JetBrainsMono Nerd Font Mono", monospace',
     fontSize: 13,
     theme: {
         background: '#00000000',
