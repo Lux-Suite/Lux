@@ -3,8 +3,14 @@ import { ref } from 'vue'
 
 const open = defineModel<boolean>('open', { default: false })
 const categories = [
-  { label: 'Appearance', icon: 'i-tabler-palette' },
+  { label: 'General', icon: 'i-tabler-settings' },
   { label: 'Editor', icon: 'i-tabler-code' },
+  { label: 'Appearance', icon: 'i-tabler-palette' },
+  { label: 'Files & Explorer', icon: 'i-tabler-folder' },
+  { label: 'Terminal', icon: 'i-tabler-terminal' },
+  { label: 'Keybindings', icon: 'i-tabler-keyboard' },
+  { label: 'Extensions', icon: 'i-tabler-square-plus-2' },
+  
 ] as const
 const activeCategory = ref<typeof categories[number]['label']>('Appearance')
 </script>

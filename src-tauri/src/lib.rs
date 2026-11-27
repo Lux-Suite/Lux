@@ -1,9 +1,10 @@
-mod discord;
-mod terminal;
-mod typescript;
-mod utils;
 use std::env;
 use tauri::{Emitter, Manager};
+mod utils;
+mod features;
+
+use crate::utils::{filesystem};
+use crate::features::{discord, terminal, typescript};
 
 fn parse_file_arg(args: Vec<String>) -> Option<String> {
     if args.len() > 1 {
@@ -54,13 +55,14 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
-            utils::filesystem::read_directory,
-            utils::filesystem::read_file,
-            utils::filesystem::write_file,
-            utils::filesystem::create_file,
-            utils::filesystem::create_directory,
-            utils::filesystem::delete_filedir,
-            utils::filesystem::move_entry,
+            filesystem::read_directory,
+            filesystem::read_file,
+            filesystem::write_file,
+            filesystem::create_file,
+            filesystem::create_directory,
+            filesystem::delete_filedir,
+            filesystem::move_entry,
+            filesystem::search_in_files,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

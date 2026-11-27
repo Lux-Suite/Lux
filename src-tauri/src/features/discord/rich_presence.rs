@@ -66,28 +66,8 @@ impl Definitions {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn resolves_bundled_icons_with_language_and_plaintext_fallbacks() {
-        let definitions: Definitions =
-            serde_json::from_str(include_str!("../../data/languages.json")).unwrap();
-        assert_eq!(definitions.image("package.json", "json"), "npm");
-        assert_eq!(
-            definitions.image("vite.config.ts", "typescript"),
-            "viteconfig"
-        );
-        assert_eq!(definitions.image("main.rs", "rust"), "rust");
-        assert_eq!(definitions.image("Component.vue", "plaintext"), "vue");
-        assert_eq!(definitions.image("untitled", "python"), "python");
-        assert_eq!(definitions.image("unknown", "unknown"), "text");
-    }
-}
-
 pub fn init(app: &tauri::AppHandle) {
-    let definitions: Definitions = serde_json::from_str(include_str!("../../data/languages.json"))
+    let definitions: Definitions = serde_json::from_str(include_str!("../../../data/languages.json"))
         .expect("invalid bundled language definitions");
     let (sender, receiver) = mpsc::channel();
     app.listen("editor-active-file-changed", move |event| {

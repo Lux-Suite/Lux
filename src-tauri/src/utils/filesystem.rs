@@ -1,5 +1,8 @@
 use crate::utils::{DirectoryEntry, FileEntry};
-use std::{fs, io::ErrorKind, path::PathBuf};
+use ignore::{overrides::OverrideBuilder, WalkBuilder};
+use regex::{Regex, RegexBuilder};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, fs, io::ErrorKind, path::PathBuf};
 
 #[tauri::command]
 pub fn read_directory(path: String) -> Result<Vec<DirectoryEntry>, String> {
@@ -122,3 +125,164 @@ pub fn move_entry(old_path: String, new_path: String) -> Result<(), String> {
 
     Ok(())
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchOptions {
+    query: String,
+    replacement: String,
+    match_case: bool,
+    whole_word: bool,
+    regex: bool,
+    preserve_case: bool,
+    include: String,
+    exclude: String,
+    open_editors_only: bool,
+    use_ignore_files: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineMatch {
+    start_line_number: usize,
+    start_column: usize,
+    end_line_number: usize,
+    end_column: usize,
+    line_text: String,
+    replacement: String,
+}
+
+#[tauri::command]
+pub async fn search_in_files(
+    workspace_root: String,
+    open_files: HashMap<PathBuf, Option<String>>,
+    options: SearchOptions,
+) -> Result<Vec<(PathBuf, Vec<LineMatch>)>, String> {
+    if options.query.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut pattern = if options.regex {
+        options.query
+    } else {
+        regex::escape(&options.query)
+    };
+    if options.whole_word {
+        pattern = format!(r"\b(?:{pattern})\b");
+    }
+    let matcher = RegexBuilder::new(&pattern)
+        .case_insensitive(!options.match_case)
+        .build()
+        .map_err(|error| format!("Invalid search pattern: {error}"))?;
+
+    let mut includes = OverrideBuilder::new(&workspace_root);
+    let mut excludes = OverrideBuilder::new(&workspace_root);
+    for (builder, patterns, prefix) in [
+        (&mut includes, &options.include, ""),
+        (&mut excludes, &options.exclude, "!"),
+    ] {
+        for glob in patterns
+            .split(',')
+            .map(str::trim)
+            .filter(|glob| !glob.is_empty())
+        {
+            builder
+                .add(&format!("{prefix}{glob}"))
+                .map_err(|error| error.to_string())?;
+        }
+    }
+
+    let includes = includes.build().map_err(|error| error.to_string())?;
+    excludes.add("!.git").map_err(|error| error.to_string())?;
+    let walker = WalkBuilder::new(&workspace_root)
+        .standard_filters(options.use_ignore_files)
+        .hidden(false)
+        .require_git(false)
+        .overrides(excludes.build().map_err(|error| error.to_string())?)
+        .sort_by_file_path(|a, b| a.cmp(b))
+        .build();
+
+    let line_break = Regex::new(r"\r\n|\r|\n").unwrap();
+    let mut results = Vec::new();
+    for entry in walker {
+        let Ok(entry) = entry else { continue };
+        if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+            continue;
+        }
+        let path = entry.into_path();
+        if includes.matched(&path, false).is_ignore() {
+            continue;
+        }
+        let open_file = open_files.get_key_value(&path);
+        if options.open_editors_only && open_file.is_none() {
+            continue;
+        }
+        let disk_text;
+        let content = match open_file.and_then(|(_, content)| content.as_deref()) {
+            Some(content) => content,
+            None => {
+                let Ok(content) = fs::read_to_string(&path) else {
+                    continue;
+                };
+                disk_text = content;
+                &disk_text
+            }
+        };
+        if content.contains('\0') {
+            continue;
+        }
+
+        let mut matches = Vec::new();
+        for (index, line) in line_break.split(content).enumerate() {
+            let line_number = index + 1;
+            let mut end = 0;
+            let mut end_column = 1;
+            for captures in matcher.captures_iter(line) {
+                let found = captures.get(0).unwrap();
+                let start_column = end_column + line[end..found.start()].encode_utf16().count();
+                end = found.end();
+                end_column = start_column + found.as_str().encode_utf16().count();
+                let mut replacement = String::new();
+                if options.regex {
+                    captures.expand(&options.replacement, &mut replacement);
+                } else {
+                    replacement.push_str(&options.replacement);
+                }
+                if options.preserve_case {
+                    replacement = preserve_case(found.as_str(), replacement);
+                }
+                matches.push(LineMatch {
+                    start_line_number: line_number,
+                    start_column,
+                    end_line_number: line_number,
+                    end_column,
+                    line_text: line.to_owned(),
+                    replacement,
+                });
+            }
+        }
+
+        if !matches.is_empty() {
+            results.push((open_file.map_or(path, |(path, _)| path.clone()), matches));
+        }
+    }
+    Ok(results)
+}
+
+fn preserve_case(original: &str, replacement: String) -> String {
+    let has_upper = original.chars().any(char::is_uppercase);
+    let has_lower = original.chars().any(char::is_lowercase);
+    match (has_upper, has_lower) {
+        (true, false) => replacement.to_uppercase(),
+        (false, true) => replacement.to_lowercase(),
+        (true, true) if original.chars().next().is_some_and(char::is_uppercase) => {
+            let mut chars = replacement.chars();
+            match chars.next() {
+                Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                None => replacement,
+            }
+        }
+        _ => replacement,
+    }
+}
+

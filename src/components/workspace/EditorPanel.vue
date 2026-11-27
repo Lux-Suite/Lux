@@ -10,6 +10,7 @@ const props = defineProps<{
     path: string
     active: boolean
     projectPath: string | null
+    searchRange?: monaco.IRange
 }>()
 
 const emit = defineEmits<{
@@ -38,6 +39,15 @@ let savedVersion: number | undefined
 let unmounted = false
 let languageService: monaco.IDisposable | undefined
 const languageError = ref('')
+
+function revealSearchMatch() {
+    if (!editor || !props.searchRange) return
+    editor.setSelection(props.searchRange)
+    editor.revealRangeInCenter(props.searchRange)
+    editor.focus()
+}
+
+watch(() => props.searchRange, revealSearchMatch, { flush: 'post' })
 
 async function connectLanguageService() {
     if (!model || unmounted) return
@@ -172,6 +182,7 @@ onMounted(async () => {
         })
 
         editor.onDidFocusEditorText(() => emit('activate'))
+        if (props.active) revealSearchMatch()
         await connectLanguageService()
     } catch (error) {
         console.error('Failed to initialize editor:', error)
@@ -198,15 +209,7 @@ onBeforeUnmount(() => {
                     title="Unsaved changes" />
             </div>
 
-            <div class="editor-actions">
-                <button type="button" class="editor-action" aria-label="Split editor" title="Split editor">
-                    <IconLayoutColumns :size="16" />
-                </button>
 
-                <button type="button" class="editor-action" aria-label="Editor options" title="Editor options">
-                    <IconDots :size="16" />
-                </button>
-            </div>
         </header>
 
         <div class="editor-body">

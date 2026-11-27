@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+    computed,
     onMounted,
     onBeforeUnmount,
     ref,
@@ -13,13 +14,16 @@ import {
     Stack,
     type ContentItem,
     type LayoutConfig,
+    type Tab,
 } from "golden-layout";
 import "golden-layout/dist/css/goldenlayout-base.css";
 import SidebarPanel from "../components/workspace/SidebarPanel.vue";
-import SettingsModal from "../components/workspace/SettingsModal.vue";
+import SettingsModal from "../components/app/SettingsModal.vue";
 import EditorPanel from "../components/workspace/EditorPanel.vue";
 import TerminalPanel from "../components/workspace/TerminalPanel.vue";
 import { emit } from "@tauri-apps/api/event";
+import type { IRange } from "monaco-editor";
+import { getFileIcon } from "../util/file-icons.ts";
 
 interface EditorDestination {
     id: string;
@@ -38,9 +42,12 @@ const registeredPanels = new Set<string>();
 const layoutContainer = ref<HTMLDivElement | null>(null);
 const explorerTarget = shallowRef<HTMLElement | null>(null);
 const editors = shallowRef<EditorDestination[]>([]);
+const openPaths = computed(() => editors.value.map(editor => editor.path));
+const searchSelection = shallowRef<{ path: string; range: IRange }>();
 const activePath = ref<string | null>(null);
 const projectPath = ref<string | null>(null);
 const settingsOpen = ref(false);
+const gitOpen = ref(false);
 
 function activateFile(path: string | null) {
     if (activePath.value === path) return;
@@ -141,7 +148,13 @@ function toggleTerminal(event: KeyboardEvent) {
     else addWorkspacePanel("terminal", TerminalPanel, "Terminal");
 }
 
+function openMatch(path: string, range: IRange) {
+    openFile(path);
+    searchSelection.value = { path, range: { ...range } };
+}
+
 function openFile(path: string) {
+    searchSelection.value = undefined;
     if (!layout?.rootItem) return;
     const title = path.split(/[\\/]/).pop() || path;
     const editorGroup = findEditor(layout.rootItem)?.parent;
@@ -240,10 +253,35 @@ function closeDeletedEditors(deletedPath: string) {
     }
 }
 
+// GoldenLayout owns the tab header; EditorPanel only renders its content.
+function addEditorTabIcon(tab: Tab) {
+    const item = tab.componentItem;
+    if (item.componentType !== "editor") return;
+
+    const state = item.container.state;
+    if (!state || typeof state !== "object" ||
+        !("path" in state) || typeof state.path !== "string") return;
+
+    const filename = state.path.split(/[\\/]/).pop() || state.path;
+    // Keep the image outside titleElement so title updates cannot erase it.
+    tab.element.querySelector(".lux-tab-icon")?.remove();
+    const icon = document.createElement("img");
+    icon.className = "lux-tab-icon";
+    icon.src = getFileIcon(filename, false);
+    icon.alt = "";
+    icon.draggable = false;
+    icon.setAttribute("aria-hidden", "true");
+    // A missing icon should not leave a broken-image marker in the header.
+    icon.addEventListener("error", () => { icon.hidden = true; }, { once: true });
+    tab.element.insertBefore(icon, tab.titleElement);
+}
+
 onMounted(() => {
     const element = layoutContainer.value;
     if (!element) return;
     layout = new GoldenLayout(element);
+    // Register before loadLayout: also handles tabs recreated by dragging.
+    layout.on("tabCreated", addEditorTabIcon);
     layout.registerComponentFactoryFunction("explorer", (container) => {
         explorerTarget.value = container.element;
         container.on("destroy", () => {
@@ -344,10 +382,11 @@ onBeforeUnmount(() => {
 <template>
     <div ref="layoutContainer" class="workspace-layout">
         <Teleport v-if="explorerTarget" :to="explorerTarget">
-            <SidebarPanel :active-path="activePath" @open-file="openFile" @entry-deleted="closeDeletedEditors" @project-opened="projectPath = $event" @open-settings="settingsOpen = true" />
+            <SidebarPanel :active-path="activePath" :open-paths="openPaths" @open-file="openFile" @open-match="openMatch" @entry-deleted="closeDeletedEditors" @project-opened="projectPath = $event" @open-settings="settingsOpen = true" @open-git="gitOpen = true" />
         </Teleport>
         <Teleport v-for="editor in editors" :key="editor.id" :to="editor.target">
             <EditorPanel :path="editor.path" :active="activePath === editor.path" :project-path="projectPath"
+                :search-range="searchSelection?.path === editor.path ? searchSelection.range : undefined"
                 @activate="activateFile(editor.path)" />
         </Teleport>
         <Teleport v-for="panel in workspacePanels" :key="panel.id" :to="panel.target">
@@ -355,6 +394,7 @@ onBeforeUnmount(() => {
         </Teleport>
     </div>
     <SettingsModal v-model:open="settingsOpen" />
+    <CreateGitBranchModal v-model:open="gitOpen" />
 </template>
 
 <style scoped>
@@ -482,4 +522,35 @@ onBeforeUnmount(() => {
     opacity: 1;
     background: var(--lux-hover);
 }
+/* Align the icon and filename on the same center line. */
+.workspace-layout :deep(.lm_tab) {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: top;
+}
+
+.workspace-layout :deep(.lm_tab .lm_title) {
+    display: block;
+    min-width: 0;
+    line-height: normal;
+}
+
+/* Scoped styles reach tab DOM created by GoldenLayout. */
+.workspace-layout :deep(.lux-tab-icon) {
+    display: block;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    object-fit: contain;
+    pointer-events: none;
+    user-select: none;
+}
+
+.workspace-layout :deep(.lux-tab-icon[hidden]) {
+    display: none;
+}
 </style>
+
+
+

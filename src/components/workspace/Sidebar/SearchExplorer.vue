@@ -1,5 +1,20 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
+import { confirm } from '@tauri-apps/plugin-dialog'
+import { monaco } from '../../../util/monaco'
+
+const props = defineProps<{ projectPath: string; openPaths: string[] }>()
+const emit = defineEmits<{ 'open-match': [path: string, range: monaco.IRange] }>()
+
+type Match = monaco.IRange & { lineText: string; replacement: string }
+
+const results = shallowRef<[string, Match[]][] | null>(null)
+const matchCount = computed(() => results.value?.reduce((count, [, matches]) => count + matches.length, 0) ?? 0)
+const busy = ref(false)
+const error = ref('')
+const status = ref('')
+let revision = 0
 
 const showReplace = ref(false)
 const showFilters = ref(false)
@@ -17,18 +32,101 @@ const options = reactive({
   useIgnoreFiles: true,
 })
 
-function search() {
-  // Add your search logic here.
+watch([options, () => props.projectPath, () => options.openEditorsOnly ? props.openPaths : null], () => {
+  revision++
+  results.value = null
+  error.value = ''
+  status.value = ''
+}, { flush: 'sync' })
+
+function findMatches() {
+  const openFiles = Object.fromEntries(props.openPaths.map(path => [
+    path,
+    monaco.editor.getModel(monaco.Uri.file(path))?.getValue() ?? null,
+  ]))
+  return invoke<[string, Match[]][]>('search_in_files', {
+    workspaceRoot: props.projectPath,
+    openFiles,
+    options: { ...options },
+  })
 }
 
-function replaceAll() {
-  // Add your replacement logic here.
+async function search(replace = false) {
+  if (!options.query || busy.value) return
+  const startedAt = revision
+  busy.value = true
+  error.value = ''
+  status.value = ''
+  try {
+    const matches = await findMatches()
+    if (startedAt !== revision) return
+    results.value = matches
+    if (!replace || !matchCount.value) return
+    const confirmed = await confirm(
+      `Replace ${matchCount.value} matches across ${matches.length} files?`,
+      { title: 'Replace all', kind: 'warning' },
+    )
+    if (!confirmed || startedAt !== revision) return
+
+    let replaced = 0
+    const failures: string[] = []
+    for (const [path, fileMatches] of matches) {
+      try {
+        const uri = monaco.Uri.file(path)
+        const model = monaco.editor.getModel(uri)
+        if (model) {
+          if (fileMatches.some(match =>
+            model.getLineContent(match.startLineNumber) !== match.lineText,
+          )) throw new Error('File changed during search')
+          model.pushStackElement()
+          model.pushEditOperations(null, fileMatches.map(match => ({
+            range: match,
+            text: match.replacement,
+          })), () => null)
+          model.pushStackElement()
+        } else {
+          const { content } = await invoke<{ content: string }>('read_file', { path })
+          if (monaco.editor.getModel(uri)) throw new Error('File opened during replacement')
+          const parts = content.split(/(\r\n|\r|\n)/)
+          if (fileMatches.some(match =>
+            parts[(match.startLineNumber - 1) * 2] !== match.lineText,
+          )) throw new Error('File changed during search')
+          for (const match of [...fileMatches].reverse()) {
+            const index = (match.startLineNumber - 1) * 2
+            const line = parts[index]!
+            parts[index] = line.slice(0, match.startColumn - 1) +
+              match.replacement + line.slice(match.endColumn - 1)
+          }
+          await invoke('write_file', { path, content: parts.join('') })
+        }
+        replaced += fileMatches.length
+      } catch (cause) {
+        failures.push(`${relativePath(path)}: ${cause instanceof Error ? cause.message : String(cause)}`)
+      }
+    }
+
+    status.value = `Replaced ${replaced} matches.`
+    error.value = failures.join('\n')
+    const refreshedAt = revision
+    const refreshed = await findMatches()
+    if (refreshedAt === revision) results.value = refreshed
+  } catch (cause) {
+    if (startedAt === revision) error.value = String(cause)
+  } finally {
+    busy.value = false
+  }
+}
+
+function relativePath(path: string) {
+  const root = props.projectPath.replace(/\\/g, '/').replace(/\/$/, '')
+  const normalized = path.replace(/\\/g, '/')
+  return normalized.startsWith(root + '/') ? normalized.slice(root.length + 1) : normalized
 }
 </script>
 
 <template>
   <section class="search-panel" aria-label="Project search">
-    <form class="search-form" @submit.prevent="search">
+    <form class="search-form" @submit.prevent="search()">
       <div class="query-field">
         <UIcon name="i-tabler-search" class="field-icon" />
 
@@ -127,8 +225,8 @@ function replaceAll() {
             <button
               type="button"
               class="replace-button"
-              :disabled="!options.query"
-              @click="replaceAll"
+              :disabled="!options.query || busy"
+              @click="search(true)"
             >
               Replace all
             </button>
@@ -197,14 +295,26 @@ function replaceAll() {
       </div>
     </form>
 
-    <div class="search-results">
-      <slot>
-        <div class="search-empty">
-          <UIcon name="i-tabler-file-search" />
-          <span>Find something in your project</span>
-          <span class="search-hint">Enter a search and press Enter</span>
-        </div>
-      </slot>
+    <div class="search-results" :aria-busy="busy">
+      <p v-if="status" role="status">{{ status }}</p>
+      <p v-if="error" class="search-error" role="alert">{{ error }}</p>
+      <p v-if="busy" role="status">Working?</p>
+      <template v-else-if="results">
+        <p role="status">{{ matchCount ? `${matchCount} matches in ${results.length} files` : 'No matches found' }}</p>
+        <details v-for="[path, matches] in results" :key="path" open>
+          <summary :title="path">{{ relativePath(path) }} ({{ matches.length }})</summary>
+          <button v-for="match in matches" :key="`${match.startLineNumber}:${match.startColumn}`"
+            type="button" class="search-match" :title="match.lineText"
+            @click="emit('open-match', path, match)">
+            <span>{{ match.startLineNumber }}:</span>
+            <span class="match-text">{{ match.lineText.slice(0, match.startColumn - 1) }}<mark>{{ match.lineText.slice(match.startColumn - 1, match.endColumn - 1) }}</mark>{{ match.lineText.slice(match.endColumn - 1) }}</span>
+          </button>
+        </details>
+      </template>
+      <div v-else-if="!error" class="search-empty">
+        <UIcon name="i-tabler-file-search" />
+        <span>Enter a search and press Enter</span>
+      </div>
     </div>
   </section>
 </template>
@@ -495,6 +605,42 @@ button:focus-visible,
   padding: 12px 8px;
 }
 
+.search-results summary, .search-match {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-match {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 4px 3px 14px;
+  text-align: left;
+}
+
+.search-match:hover {
+  background: var(--lux-hover);
+}
+
+.match-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.match-text mark {
+  color: inherit;
+  background: var(--ui-bg-accented);
+}
+
+.search-error {
+  color: var(--ui-error);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .search-empty {
   display: flex;
   flex-direction: column;
@@ -511,11 +657,6 @@ button:focus-visible,
   height: 24px;
   margin-bottom: 5px;
   opacity: 0.5;
-}
-
-.search-hint {
-  font-size: 11px;
-  opacity: 0.65;
 }
 
 .search-panel::-webkit-scrollbar {
