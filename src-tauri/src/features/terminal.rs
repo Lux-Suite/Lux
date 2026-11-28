@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::sync::Mutex;
 use tauri::{State, ipc::Channel};
+use std::env;
+use std::path::{Path, PathBuf};
 
 struct Terminal {
     master: Box<dyn MasterPty + Send>,
@@ -51,20 +53,20 @@ pub fn terminal_open(
     let pair = native_pty_system()
         .openpty(size(cols, rows))
         .map_err(|error| error.to_string())?;
-    let mut shell = "sh";
-    if cfg!(windows) {
-        shell = "powershell.exe";
-    }
-    let mut command = CommandBuilder::new(shell);
-    if cfg!(windows) {
-        command.arg("-NoLogo");
-        command.arg("-NoExit");
-        command.arg("-Command");
-        command.arg("[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); $OutputEncoding = [Console]::OutputEncoding");
-    }
+
+    let shell = detect_ide_shell();
+    let mut command = CommandBuilder::new(&shell);
+
+    configure_shell_args(&mut command, &shell);
+
+    // Ensure proper terminal colors and capabilities in xterm.js
+    command.env("TERM", "xterm-256color");
+    command.env("COLORTERM", "truecolor");
+
     if let Some(path) = cwd {
         command.cwd(path);
     }
+
     let mut reader = pair
         .master
         .try_clone_reader()
@@ -77,16 +79,19 @@ pub fn terminal_open(
         .slave
         .spawn_command(command)
         .map_err(|error| error.to_string())?;
+
     let terminal = Terminal {
         master: pair.master,
         writer,
         child,
     };
+
     state
         .sessions
         .lock()
         .map_err(|error| error.to_string())?
         .insert(id, terminal);
+
     std::thread::spawn(move || {
         let mut buffer = [0; 8192];
         while let Ok(count) = reader.read(&mut buffer) {
@@ -100,7 +105,103 @@ pub fn terminal_open(
         }
         let _ = output.send(Vec::new());
     });
+
     Ok(())
+}
+
+fn configure_shell_args(command: &mut CommandBuilder, shell: &Path) {
+    let shell_name = shell
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    #[cfg(target_os = "windows")]
+    {
+        match shell_name.as_str() {
+            "pwsh" | "powershell" => {
+                command.arg("-NoLogo");
+                command.arg("-NoExit");
+                command.arg("-Command");
+                command.arg(
+                    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new(); \
+                     [Console]::InputEncoding = [System.Text.UTF8Encoding]::new(); \
+                     $OutputEncoding = [Console]::OutputEncoding",
+                );
+            }
+            "cmd" => {
+                // Switch codepage to UTF-8 (65001) silently and keep session open
+                command.args(["/K", "chcp 65001 > nul"]);
+            }
+            _ => {}
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        // Spawn as a login shell so ~/.zshrc, ~/.bashrc, or config.fish are sourced
+        match shell_name.as_str() {
+            "zsh" | "bash" | "fish" | "sh" | "ksh" => {
+                command.arg("-l");
+            }
+            _ => {}
+        }
+    }
+}
+
+fn detect_ide_shell() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(pwsh) = which::which("pwsh") {
+            return pwsh;
+        }
+        if let Ok(powershell) = which::which("powershell") {
+            return powershell;
+        }
+        env::var("COMSPEC")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("cmd.exe"))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        if let Ok(shell) = env::var("SHELL") {
+            if !shell.is_empty() {
+                return PathBuf::from(shell);
+            }
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            if let Ok(user) = env::var("USER") {
+                if let Ok(output) = Command::new("dscl")
+                    .args([".", "-read", &format!("/Users/{}", user), "UserShell"])
+                    .output()
+                {
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    if let Some(shell) = stdout.split_whitespace().nth(1) {
+                        return PathBuf::from(shell);
+                    }
+                }
+            }
+            return PathBuf::from("/bin/zsh");
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(user) = env::var("USER") {
+                if let Ok(output) = Command::new("getent").args(["passwd", &user]).output() {
+                    let stdout = String::from_utf8_lossy(&output.stdout);
+                    if let Some(shell) = stdout.trim().split(':').last() {
+                        if !shell.is_empty() {
+                            return PathBuf::from(shell);
+                        }
+                    }
+                }
+            }
+            return PathBuf::from("/bin/bash");
+        }
+    }
 }
 
 #[tauri::command]
