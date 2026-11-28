@@ -55,12 +55,36 @@ const branches = ref<SelectItem[]>([
 ])
 
 // Measure real rendered labels, rather than estimating character widths.
-const branchLabels = computed(() => branches.value.flatMap((item) => {
-  if (typeof item === 'string') return [item]
-  if (typeof item === 'number' || typeof item === 'boolean') return [String(item)]
-  if (!item || item.type === 'label' || item.type === 'separator') return []
-  return [String(item.label ?? item.value ?? '')]
-}))
+type BranchItem =
+  | string
+  | number
+  | boolean
+  | bigint
+  | null
+  | undefined
+  | {
+    type?: string
+    label?: string
+    value?: unknown
+  }
+
+const branchLabels = computed<string[]>(() => {
+  const items = branches.value as BranchItem[]
+
+  return items.flatMap((item): string[] => {
+    if (item == null) return []
+
+    if (typeof item !== 'object') {
+      return [String(item)]
+    }
+
+    if (item.type === 'label' || item.type === 'separator') {
+      return []
+    }
+
+    return [String(item.label ?? item.value ?? '')]
+  })
+})
 
 // Sample data — replace these with your Git results.
 
@@ -110,16 +134,10 @@ function submitCommit() {
       </div>
       <h3>No Git repository</h3>
       <p>Initialize a repository to track changes in this project.</p>
-      <button
-        type="button"
-        class="commit-button initialize-button"
-        :disabled="initializing"
-        @click="initializeRepository"
-      >
-        <UIcon
-          :name="initializing ? 'i-tabler-loader-2' : 'i-tabler-plus'"
-          :class="{ 'initialize-spinner': initializing }"
-        />
+      <button type="button" class="commit-button initialize-button" :disabled="initializing"
+        @click="initializeRepository">
+        <UIcon :name="initializing ? 'i-tabler-loader-2' : 'i-tabler-plus'"
+          :class="{ 'initialize-spinner': initializing }" />
         {{ initializing ? 'Initializing…' : 'Initialize Repository' }}
       </button>
       <p v-if="initializationError" class="initialization-error" role="alert">
@@ -136,19 +154,9 @@ function submitCommit() {
               <span v-for="(label, index) in branchLabels" :key="index">{{ label }}</span>
               <span>{{ selectedBranch }}</span>
             </div>
-            <USelect
-              v-model="selectedBranch"
-              :items="branches"
-              icon="i-tabler-git-branch"
-              trailing-icon="i-tabler-chevron-down"
-              color="neutral"
-              variant="ghost"
-              size="sm"
-              class="branch-select"
-              :title="selectedBranch"
-              aria-label="Switch Git branch"
-              :content="{ align: 'start', sideOffset: 6 }"
-              :ui="{
+            <USelect v-model="selectedBranch" :items="branches" icon="i-tabler-git-branch"
+              trailing-icon="i-tabler-chevron-down" color="neutral" variant="ghost" size="sm" class="branch-select"
+              :title="selectedBranch" aria-label="Switch Git branch" :content="{ align: 'start', sideOffset: 6 }" :ui="{
                 base: 'branch-select-trigger',
                 value: 'min-w-0 truncate',
                 leadingIcon: 'size-4 text-violet-300',
@@ -159,49 +167,30 @@ function submitCommit() {
                 itemTrailingIcon: 'text-violet-300',
                 label: 'px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500',
                 separator: 'my-1 bg-white/10',
-              }"
-            />
+              }" />
           </div>
-          <button
-            class="icon-button create-branch-button"
-            type="button"
-            title="Create branch"
-            aria-label="Create branch"
-            @click="emit('open-modal')"
-          >
+          <button class="icon-button create-branch-button" type="button" title="Create branch"
+            aria-label="Create branch" @click="emit('open-modal')">
             <UIcon name="i-tabler-plus" />
           </button>
         </div>
 
-        <button
-          class="icon-button"
-          type="button"
-          title="Refresh source control"
-          aria-label="Refresh source control"
-          @click="emit('refresh')"
-        >
+        <button class="icon-button" type="button" title="Refresh source control" aria-label="Refresh source control"
+          @click="emit('refresh')">
           <UIcon name="i-tabler-refresh" />
         </button>
       </header>
 
       <nav class="git-tabs" aria-label="Source control views">
-        <button
-          type="button"
-          :class="{ active: activeTab === 'changes' }"
-          :aria-pressed="activeTab === 'changes'"
-          @click="activeTab = 'changes'"
-        >
+        <button type="button" :class="{ active: activeTab === 'changes' }" :aria-pressed="activeTab === 'changes'"
+          @click="activeTab = 'changes'">
           <UIcon name="i-tabler-files" />
           Changes
           <span class="count">{{ changeCount }}</span>
         </button>
 
-        <button
-          type="button"
-          :class="{ active: activeTab === 'history' }"
-          :aria-pressed="activeTab === 'history'"
-          @click="activeTab = 'history'"
-        >
+        <button type="button" :class="{ active: activeTab === 'history' }" :aria-pressed="activeTab === 'history'"
+          @click="activeTab = 'history'">
           <UIcon name="i-tabler-git-merge" />
           History
         </button>
@@ -210,23 +199,13 @@ function submitCommit() {
       <div class="git-content">
         <template v-if="activeTab === 'changes'">
           <form class="commit-form" @submit.prevent="submitCommit">
-            <textarea
-              v-model="message"
-              placeholder="Commit message..."
-              aria-label="Commit message"
-              rows="3"
-              @keydown.ctrl.enter.prevent="submitCommit"
-              @keydown.meta.enter.prevent="submitCommit"
-            />
+            <textarea v-model="message" placeholder="Commit message..." aria-label="Commit message" rows="3"
+              @keydown.ctrl.enter.prevent="submitCommit" @keydown.meta.enter.prevent="submitCommit" />
 
             <div class="commit-footer">
               <span>{{ stagedFiles.length }} staged</span>
 
-              <button
-                type="submit"
-                class="commit-button"
-                :disabled="!message.trim() || !stagedFiles.length"
-              >
+              <button type="submit" class="commit-button" :disabled="!message.trim() || !stagedFiles.length">
                 <UIcon name="i-tabler-check" />
                 Commit
               </button>
@@ -234,33 +213,15 @@ function submitCommit() {
           </form>
 
           <section class="file-section">
-            <button
-              type="button"
-              class="section-toggle"
-              :aria-expanded="showStaged"
-              @click="showStaged = !showStaged"
-            >
-              <UIcon
-                name="i-tabler-chevron-right"
-                class="chevron"
-                :class="{ expanded: showStaged }"
-              />
+            <button type="button" class="section-toggle" :aria-expanded="showStaged" @click="showStaged = !showStaged">
+              <UIcon name="i-tabler-chevron-right" class="chevron" :class="{ expanded: showStaged }" />
               <span>Staged changes</span>
               <span class="count">{{ stagedFiles.length }}</span>
             </button>
 
             <div v-if="showStaged" class="file-list">
-              <div
-                v-for="file in stagedFiles"
-                :key="file.path"
-                class="file-row"
-              >
-                <button
-                  type="button"
-                  class="file-link"
-                  :title="file.path"
-                  @click="emit('open-file', file.path)"
-                >
+              <div v-for="file in stagedFiles" :key="file.path" class="file-row">
+                <button type="button" class="file-link" :title="file.path" @click="emit('open-file', file.path)">
                   <UIcon name="i-tabler-file-code" class="file-icon" />
                   <span class="file-description">
                     <span class="file-name">{{ filename(file.path) }}</span>
@@ -268,13 +229,8 @@ function submitCommit() {
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  class="icon-button file-action"
-                  title="Unstage file"
-                  aria-label="Unstage file"
-                  @click="emit('unstage', file.path)"
-                >
+                <button type="button" class="icon-button file-action" title="Unstage file" aria-label="Unstage file"
+                  @click="emit('unstage', file.path)">
                   <UIcon name="i-tabler-minus" />
                 </button>
 
@@ -290,46 +246,23 @@ function submitCommit() {
           </section>
 
           <section class="file-section">
-  <div class="changes-heading">
-    <button
-      type="button"
-      class="section-toggle"
-      :aria-expanded="showChanges"
-      @click="showChanges = !showChanges"
-    >
-      <UIcon
-        name="i-tabler-chevron-right"
-        class="chevron"
-        :class="{ expanded: showChanges }"
-      />
-      <span>Changes</span>
-    </button>
+            <div class="changes-heading">
+              <button type="button" class="section-toggle" :aria-expanded="showChanges"
+                @click="showChanges = !showChanges">
+                <UIcon name="i-tabler-chevron-right" class="chevron" :class="{ expanded: showChanges }" />
+                <span>Changes</span>
+              </button>
 
-    <button
-      type="button"
-      class="icon-button file-action"
-      title="Stage all changes"
-      aria-label="Stage all changes"
-      :disabled="!changedFiles.length"
-      @click="emit('stage-all')"
-    >
-      <UIcon name="i-tabler-plus" />
-    </button>
-    <span class="count">{{ changedFiles.length }}</span>
-  </div>
+              <button type="button" class="icon-button file-action" title="Stage all changes"
+                aria-label="Stage all changes" :disabled="!changedFiles.length" @click="emit('stage-all')">
+                <UIcon name="i-tabler-plus" />
+              </button>
+              <span class="count">{{ changedFiles.length }}</span>
+            </div>
 
             <div v-if="showChanges" class="file-list">
-              <div
-                v-for="file in changedFiles"
-                :key="file.path"
-                class="file-row"
-              >
-                <button
-                  type="button"
-                  class="file-link"
-                  :title="file.path"
-                  @click="emit('open-file', file.path)"
-                >
+              <div v-for="file in changedFiles" :key="file.path" class="file-row">
+                <button type="button" class="file-link" :title="file.path" @click="emit('open-file', file.path)">
                   <UIcon name="i-tabler-file-code" class="file-icon" />
                   <span class="file-description">
                     <span class="file-name">{{ filename(file.path) }}</span>
@@ -337,13 +270,8 @@ function submitCommit() {
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  class="icon-button file-action"
-                  title="Stage file"
-                  aria-label="Stage file"
-                  @click="emit('stage', file.path)"
-                >
+                <button type="button" class="icon-button file-action" title="Stage file" aria-label="Stage file"
+                  @click="emit('stage', file.path)">
                   <UIcon name="i-tabler-plus" />
                 </button>
 
@@ -367,48 +295,19 @@ function submitCommit() {
 
           <div class="history-list">
             <!-- Sample geometry. Generate these paths from commit parents later. -->
-            <svg
-              class="commit-graph"
-              width="44"
-              height="336"
-              viewBox="0 0 44 336"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path
-                d="M12 28 V308"
-                stroke="var(--git-blue)"
-                stroke-width="2"
-              />
-              <path
-                d="M12 28 C32 28 32 56 32 84 V196
-                   C32 224 32 252 12 252"
-                stroke="var(--git-purple)"
-                stroke-width="2"
-              />
+            <svg class="commit-graph" width="44" height="336" viewBox="0 0 44 336" fill="none" aria-hidden="true">
+              <path d="M12 28 V308" stroke="var(--git-blue)" stroke-width="2" />
+              <path d="M12 28 C32 28 32 56 32 84 V196
+                   C32 224 32 252 12 252" stroke="var(--git-purple)" stroke-width="2" />
 
-              <circle
-                v-for="(commit, index) in commits"
-                :key="commit.hash"
-                :cx="commit.lane"
-                :cy="index * 56 + 28"
-                r="4"
-                :fill="commit.lane === 12 ? 'var(--git-blue)' : 'var(--git-purple)'"
-                stroke="#101827"
-                stroke-width="2"
-              />
+              <circle v-for="(commit, index) in commits" :key="commit.hash" :cx="commit.lane" :cy="index * 56 + 28"
+                r="4" :fill="commit.lane === 12 ? 'var(--git-blue)' : 'var(--git-purple)'" stroke="#101827"
+                stroke-width="2" />
             </svg>
 
-            <button
-              v-for="commit in commits"
-              :key="commit.hash"
-              type="button"
-              class="commit-row"
-              :class="{ selected: selectedCommit === commit.hash }"
-              :aria-pressed="selectedCommit === commit.hash"
-              :title="commit.message"
-              @click="selectedCommit = commit.hash"
-            >
+            <button v-for="commit in commits" :key="commit.hash" type="button" class="commit-row"
+              :class="{ selected: selectedCommit === commit.hash }" :aria-pressed="selectedCommit === commit.hash"
+              :title="commit.message" @click="selectedCommit = commit.hash">
               <span class="commit-description">
                 <span class="commit-title">{{ commit.message }}</span>
 
@@ -516,7 +415,7 @@ button {
   background: rgb(8 15 30 / 18%);
 }
 
-.git-tabs > button {
+.git-tabs>button {
   display: flex;
   flex: 1;
   align-items: center;
@@ -532,12 +431,12 @@ button {
   font-size: 12px;
 }
 
-.git-tabs > button.active {
+.git-tabs>button.active {
   color: var(--ui-text-highlighted, #e0e7f0);
   background: rgb(180 195 225 / 10%);
 }
 
-.git-tabs > button:hover:not(.active) {
+.git-tabs>button:hover:not(.active) {
   background: rgb(255 255 255 / 4%);
 }
 
@@ -603,7 +502,7 @@ button {
   border-top: 1px solid var(--lux-glass-border, rgb(255 255 255 / 8%));
 }
 
-.commit-footer > span {
+.commit-footer>span {
   padding-left: 3px;
   color: var(--ui-text-muted, #94a3b8);
   font-size: 11px;
@@ -630,7 +529,7 @@ button {
   cursor: default;
 }
 
-.file-section + .file-section {
+.file-section+.file-section {
   margin-top: 10px;
 }
 
@@ -733,10 +632,18 @@ button {
   font: 11px / 1 Consolas, monospace;
 }
 
-.file-status[data-status="M"] { color: #e3bd80; }
+.file-status[data-status="M"] {
+  color: #e3bd80;
+}
+
 .file-status[data-status="A"],
-.file-status[data-status="?"] { color: #91c99c; }
-.file-status[data-status="D"] { color: #e08a94; }
+.file-status[data-status="?"] {
+  color: #91c99c;
+}
+
+.file-status[data-status="D"] {
+  color: #e08a94;
+}
 
 .file-action {
   opacity: 0;
@@ -906,7 +813,7 @@ button:focus-visible {
   pointer-events: none;
 }
 
-.branch-size-guide > span {
+.branch-size-guide>span {
   grid-area: 1 / 1;
   padding: 0 30px 0 32px;
   white-space: nowrap;
@@ -974,7 +881,7 @@ button {
   background: rgb(15 18 35 / 28%);
 }
 
-.git-tabs > button.active {
+.git-tabs>button.active {
   color: #e4d9ff;
   background: rgb(167 139 250 / 13%);
   box-shadow: inset 0 0 0 1px rgb(180 154 255 / 12%);
@@ -1032,6 +939,7 @@ button:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   button,
   .chevron,
   .branch-select-shell :deep(*) {
@@ -1043,15 +951,18 @@ button:focus-visible,
 .changes-heading {
   padding-right: 8px;
 }
+
 .changes-heading:hover .file-action,
 .changes-heading:focus-within .file-action {
   opacity: 1;
 }
+
 .changes-heading .file-action:disabled {
   opacity: 0.35;
   cursor: default;
   pointer-events: none;
 }
+
 .no-repo-state {
   display: flex;
   flex: 1;
@@ -1065,6 +976,7 @@ button:focus-visible,
   padding: 28px 20px;
   text-align: center;
 }
+
 .no-repo-icon {
   display: grid;
   place-items: center;
@@ -1076,13 +988,19 @@ button:focus-visible,
   border-radius: 12px;
   background: rgb(255 255 255 / 4%);
 }
-.no-repo-icon .iconify { width: 23px; height: 23px; }
+
+.no-repo-icon .iconify {
+  width: 23px;
+  height: 23px;
+}
+
 .no-repo-state h3 {
   margin: 0;
   color: var(--ui-text-highlighted, #e0e7f0);
   font-size: 13px;
   font-weight: 600;
 }
+
 .no-repo-state p {
   max-width: 250px;
   margin: 0;
@@ -1090,16 +1008,32 @@ button:focus-visible,
   font-size: 12px;
   line-height: 1.6;
 }
-.initialize-button { margin-top: 5px; min-height: 32px; }
+
+.initialize-button {
+  margin-top: 5px;
+  min-height: 32px;
+}
+
 .no-repo-state .initialization-error {
   color: #e8a0ac;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.initialize-spinner { animation: initialize-spin 900ms linear infinite; }
-@keyframes initialize-spin { to { transform: rotate(360deg); } }
+
+.initialize-spinner {
+  animation: initialize-spin 900ms linear infinite;
+}
+
+@keyframes initialize-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .initialize-spinner { animation: none; }
+  .initialize-spinner {
+    animation: none;
+  }
 }
 </style>
 
@@ -1111,6 +1045,3 @@ button:focus-visible,
   -webkit-backdrop-filter: blur(24px) saturate(130%);
 }
 </style>
-
-
-

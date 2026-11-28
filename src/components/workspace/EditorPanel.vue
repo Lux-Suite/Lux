@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { IconLayoutColumns, IconDots } from '@tabler/icons-vue'
 import { monaco, highlightingReady, getLanguage } from '../../util/monaco'
 import { invoke } from '@tauri-apps/api/core'
 import { emit as emitEvent } from '@tauri-apps/api/event'

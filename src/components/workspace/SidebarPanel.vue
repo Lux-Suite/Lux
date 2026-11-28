@@ -17,6 +17,7 @@ const emptyMessages = {
   Search: 'Open a project to search files',
   Git: 'Open a project to use Git',
 }
+
 const activeCategory = ref<keyof typeof emptyMessages>('Explorer')
 const activeProject = ref<string | null>(null)
 const props = defineProps<{
