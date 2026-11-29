@@ -3,7 +3,7 @@ use tauri::{Emitter, Manager};
 mod utils;
 mod features;
 
-use crate::utils::{filesystem};
+use crate::utils::{filesystem, git};
 use crate::features::{discord, terminal, typescript};
 
 fn parse_file_arg(args: Vec<String>) -> Option<String> {
@@ -63,6 +63,16 @@ pub fn run() {
             filesystem::delete_filedir,
             filesystem::move_entry,
             filesystem::search_in_files,
+            git::check_git_repo,
+            git::init_git_repo,
+            git::git_status,
+            git::git_branches,
+            git::switch_git_branch,
+            git::commit,
+            git::stage_file,
+            git::stage_all,
+            git::unstage_file,
+            git::unstage_all,
             terminal::terminal_open,
             terminal::terminal_write,
             terminal::terminal_resize,

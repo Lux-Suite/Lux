@@ -143,7 +143,6 @@ background-color: #00000000 !important;
   }
 }
 
-
 </style>
 
 <style scoped>

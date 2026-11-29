@@ -47,7 +47,6 @@ const searchSelection = shallowRef<{ path: string; range: IRange }>();
 const activePath = ref<string | null>(null);
 const projectPath = ref<string | null>(null);
 const settingsOpen = ref(false);
-const gitOpen = ref(false);
 
 function activateFile(path: string | null) {
     if (activePath.value === path) return;
@@ -382,7 +381,7 @@ onBeforeUnmount(() => {
 <template>
     <div ref="layoutContainer" class="workspace-layout">
         <Teleport v-if="explorerTarget" :to="explorerTarget">
-            <SidebarPanel :active-path="activePath" :open-paths="openPaths" @open-file="openFile" @open-match="openMatch" @entry-deleted="closeDeletedEditors" @project-opened="projectPath = $event" @open-settings="settingsOpen = true" @open-git="gitOpen = true" />
+            <SidebarPanel :active-path="activePath" :open-paths="openPaths" @open-file="openFile" @open-match="openMatch" @entry-deleted="closeDeletedEditors" @project-opened="projectPath = $event" @open-settings="settingsOpen = true" />
         </Teleport>
         <Teleport v-for="editor in editors" :key="editor.id" :to="editor.target">
             <EditorPanel :path="editor.path" :active="activePath === editor.path" :project-path="projectPath"
@@ -394,7 +393,6 @@ onBeforeUnmount(() => {
         </Teleport>
     </div>
     <SettingsModal v-model:open="settingsOpen" />
-    <CreateGitBranchModal v-model:open="gitOpen" />
 </template>
 
 <style scoped>

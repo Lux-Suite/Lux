@@ -14,6 +14,11 @@ export function getFileIcon(
   const key = name.toLowerCase()
   let iconId: string
 
+  if (isDirectory && key === '.lux') {
+    const svg = expanded ? 'folder-lux-open.svg' : 'folder-lux.svg'
+    return `${import.meta.env.BASE_URL}lux-icons/${svg}`
+  }
+
   if (isDirectory) {
     iconId = expanded
       ? openFolderNames[key] ?? manifest.folderExpanded

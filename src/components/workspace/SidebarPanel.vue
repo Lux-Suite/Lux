@@ -20,6 +20,7 @@ const emptyMessages = {
 
 const activeCategory = ref<keyof typeof emptyMessages>('Explorer')
 const activeProject = ref<string | null>(null)
+const projectVersion = ref(0)
 const props = defineProps<{
   activePath: string | null
   openPaths: string[]
@@ -32,7 +33,6 @@ const emit = defineEmits<{
   'entry-deleted': [path: string]
   'entry-moved': [entry: MovedEntry]
   'open-settings': []
-  'open-git': []
 }>()
 
 const fileExplorer = ref<InstanceType<typeof FileExplorer> | null>(null)
@@ -56,6 +56,7 @@ const items: DropdownMenuItem[][] = [[
 function onProjectOpened(path: string) {
   activeCategory.value = 'Explorer'
   activeProject.value = path
+  projectVersion.value++
   emit('project-opened', path)
 }
 </script>
@@ -81,7 +82,8 @@ function onProjectOpened(path: string) {
     <template v-if="activeProject">
       <SearchExplorer v-show="activeCategory === 'Search'" :project-path="activeProject" :open-paths="props.openPaths"
         @open-match="(path, range) => emit('open-match', path, range)" />
-      <GitInterface v-show="activeCategory === 'Git'" @open-modal="emit('open-git')" />
+      <GitInterface v-show="activeCategory === 'Git'" :visible="activeCategory === 'Git'"
+        :project-path="activeProject" :project-version="projectVersion" @open-file="emit('open-file', $event)" />
     </template>
     <div v-else class="sidebar-empty">
       <div class="empty-icon" aria-hidden="true">

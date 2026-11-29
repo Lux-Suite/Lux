@@ -2,7 +2,6 @@
 import Titlebar from './components/app/titlebar.vue';
 import WorkspaceLayout from './layout/WorkspaceLayout.vue';
 
-
 import { onMounted, onBeforeUnmount } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 
