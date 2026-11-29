@@ -33,6 +33,10 @@ const showChanges = ref(true)
 const stagedFiles = ref<ChangedFile[]>([])
 const changedFiles = ref<ChangedFile[]>([])
 const changeCount = computed(() => stagedFiles.value.length + changedFiles.value.length)
+const pushMode = computed(() => changeCount.value === 0)
+const canSubmit = computed(() => !busy.value && Boolean(
+  pushMode.value ? branch.value : message.value.trim(),
+))
 
 function readStatus(status: string) {
   const [header = '', ...entries] = status.split('\0')
@@ -63,7 +67,13 @@ async function runGit(action?: (projectPath: string) => Promise<void>) {
   error.value = ''
 
   try {
-    if (action) await action(repoPath.value ?? projectPath)
+    if (action) {
+      try {
+        await action(repoPath.value ?? projectPath)
+      } catch (cause) {
+        if (current()) error.value = String(cause)
+      }
+    }
     if (!current()) return
     const root = await invoke<string | null>('check_git_repo', { projectPath })
     if (!current()) return
@@ -89,7 +99,7 @@ async function runGit(action?: (projectPath: string) => Promise<void>) {
       changedFiles.value = []
     }
   } catch (cause) {
-    if (current()) error.value = String(cause)
+    if (current()) error.value ||= String(cause)
   } finally {
     busy.value = false
     if (!current()) void runGit()
@@ -125,12 +135,19 @@ function switchBranch(ref: string) {
   if (branchRef !== currentBranchRef.value) void mutate('switch_git_branch', { branchRef })
 }
 
-function submitCommit() {
+function submitChanges() {
+  if (!canSubmit.value) return
   const text = message.value.trim()
   const version = props.projectVersion
-  if (!text || !stagedFiles.value.length) return
+  const hasStagedFiles = stagedFiles.value.length > 0
+  const shouldPush = pushMode.value
 
   void runGit(async projectPath => {
+    if (shouldPush) {
+      await invoke<void>('push_git', { projectPath })
+      return
+    }
+    if (!hasStagedFiles) await invoke<void>('stage_all', { projectPath })
     await invoke<void>('commit', { projectPath, message: text })
     if (version === props.projectVersion && message.value.trim() === text) message.value = ''
   })
@@ -204,16 +221,16 @@ function directory(path: string) {
 
       <div class="git-content" :aria-busy="busy">
         <p v-if="error" class="git-error" role="alert">{{ error }}</p>
-        <form class="commit-form" @submit.prevent="submitCommit">
+        <form class="commit-form" @submit.prevent="submitChanges">
           <textarea v-model="message" placeholder="Commit message..." aria-label="Commit message" rows="3"
-            @keydown.ctrl.enter.prevent="submitCommit" @keydown.meta.enter.prevent="submitCommit" />
+            @keydown.ctrl.enter.prevent="submitChanges" @keydown.meta.enter.prevent="submitChanges" />
 
           <div class="commit-footer">
             <span>{{ stagedFiles.length }} staged</span>
 
-            <button type="submit" class="commit-button" :disabled="busy || !message.trim() || !stagedFiles.length">
-              <UIcon name="i-tabler-check" />
-              Commit
+            <button type="submit" class="commit-button" :disabled="!canSubmit">
+              <UIcon :name="pushMode ? 'i-tabler-cloud-upload' : 'i-tabler-check'" />
+              {{ pushMode ? 'Push' : 'Commit' }}
             </button>
           </div>
         </form>

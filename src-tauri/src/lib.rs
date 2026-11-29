@@ -69,6 +69,7 @@ pub fn run() {
             git::git_branches,
             git::switch_git_branch,
             git::commit,
+            git::push_git,
             git::stage_file,
             git::stage_all,
             git::unstage_file,

@@ -89,6 +89,16 @@ pub fn commit(project_path: String, message: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn push_git(project_path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        run_git(&project_path, &["push"])?;
+        Ok(())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub fn stage_file(project_path: String, file_path: String) -> Result<(), String> {
     run_git(&project_path, &["add", "--", &file_path])?;
     Ok(())
