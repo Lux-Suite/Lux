@@ -67,11 +67,11 @@ pub fn create_directory(path: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn delete_filedir(path: String) -> Result<(), String> {
-    //Check if is file or dir, for now if dir ignore, if file delete.
-
+ 
     let metadata: fs::Metadata =
         fs::metadata(&path).map_err(|error: std::io::Error| error.to_string())?;
     if metadata.is_dir() {
+        fs::remove_dir_all(&path).map_err(|error: std::io::Error| error.to_string())?;
         return Ok(());
     };
 

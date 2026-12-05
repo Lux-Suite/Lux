@@ -18,7 +18,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog'
 import { join } from '@tauri-apps/api/path'
-import { getFileIcon } from "../../../util/file-icons"
+import { getFileIcon } from "../../../features/file-icons"
 
 const props = defineProps<{
   activePath: string | null

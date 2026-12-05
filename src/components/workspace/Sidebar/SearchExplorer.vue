@@ -2,7 +2,7 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { confirm } from '@tauri-apps/plugin-dialog'
-import { monaco } from '../../../util/monaco'
+import { monaco } from '../../../features/monaco'
 
 const props = defineProps<{ projectPath: string; openPaths: string[] }>()
 const emit = defineEmits<{ 'open-match': [path: string, range: monaco.IRange] }>()

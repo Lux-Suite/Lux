@@ -3,8 +3,8 @@ use tauri::{Emitter, Manager};
 mod utils;
 mod features;
 
-use crate::utils::{filesystem, git};
-use crate::features::{discord, terminal, typescript};
+use crate::utils::{filesystem};
+use crate::features::{discord, terminal, typescript, git};
 
 fn parse_file_arg(args: Vec<String>) -> Option<String> {
     if args.len() > 1 {

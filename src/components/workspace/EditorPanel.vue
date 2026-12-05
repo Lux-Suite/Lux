@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { monaco, highlightingReady, getLanguage } from '../../util/monaco'
+import { monaco, highlightingReady, getLanguage } from '../../features/monaco'
 import { invoke } from '@tauri-apps/api/core'
 import { emit as emitEvent } from '@tauri-apps/api/event'
-import { connectTypeScript } from '../../util/typescript'
+import { connectTypeScript } from '../../features/monaco/typescript'
 
 const props = defineProps<{
     path: string

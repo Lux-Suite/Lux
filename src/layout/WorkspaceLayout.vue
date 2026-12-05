@@ -23,7 +23,7 @@ import EditorPanel from "../components/workspace/EditorPanel.vue";
 import TerminalPanel from "../components/workspace/TerminalPanel.vue";
 import { emit } from "@tauri-apps/api/event";
 import type { IRange } from "monaco-editor";
-import { getFileIcon } from "../util/file-icons.ts";
+import { getFileIcon } from "../features/file-icons";
 
 interface EditorDestination {
     id: string;

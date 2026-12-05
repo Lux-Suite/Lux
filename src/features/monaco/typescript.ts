@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type { server } from 'typescript'
-import { monaco } from './monaco'
+import { monaco } from './index'
 
 // Project information comes from tsserver rather than the browser worker.
 monaco.typescript.typescriptDefaults.setModeConfiguration({})
@@ -108,6 +108,7 @@ function receive(message: Protocol) {
     }
 }
 
+//invokes rust to start and configure the TSserver instance
 async function start() {
     if (!ready) {
         serverError = ''
@@ -245,7 +246,9 @@ monaco.languages.registerCompletionItemProvider(selector, {
 })
 
 export async function connectTypeScript(model: monaco.editor.ITextModel, projectPath: string | null, onError: (message: string) => void) {
+    //the suppoted languages by the Ts server
     if (!selector.includes(model.getLanguageId())) return
+    // Start the language server
     await start()
     if (model.isDisposed()) return
     const file = model.uri.fsPath
