@@ -24,7 +24,7 @@ interface FileEntry {
 }
 
 const filename = computed(
-    () => props.path.split(/[\\/]/).pop() || props.path,
+    () => props.path.slice(props.projectPath.length).replace(/^[/\\]+/, "") || props.path,
 )
 
 const editorContainer = ref<HTMLDivElement | null>(null)
@@ -86,7 +86,6 @@ function updateUnsavedState() {
         model.getAlternativeVersionId() !== savedVersion
 }
 
-// Capture this version along with the text BEFORE starting a save.
 function getSaveSnapshot() {
     if (!model) return undefined
 

@@ -6,6 +6,7 @@ import CssWorker from "monaco-editor/language/css/css.worker?worker";
 import { shikiToMonaco } from "@shikijs/monaco";
 import { createHighlighter, type BundledLanguage } from "shiki";
 import definitions from "./language-definitions.json";
+import LSPIntegration from "../lsp";
 
 interface LanguageDefinition {
   id: string;
@@ -74,4 +75,6 @@ function getLanguage(path: string): string {
   );
 }
 
-export { monaco, highlightingReady, getLanguage };
+const lspIntegration = new LSPIntegration(monaco);
+
+export { monaco, highlightingReady, getLanguage, lspIntegration };

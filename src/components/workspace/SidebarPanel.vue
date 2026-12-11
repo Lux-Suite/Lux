@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from '@nuxt/ui'
 import type { IRange } from 'monaco-editor'
+import { invoke } from '@tauri-apps/api/core'
 import { ref } from 'vue'
 import FileExplorer from './Sidebar/FileExplorer.vue'
 import SearchExplorer from './Sidebar/SearchExplorer.vue'
@@ -57,6 +58,7 @@ function onProjectOpened(path: string) {
   activeCategory.value = 'Explorer'
   activeProject.value = path
   projectVersion.value++
+  invoke('lsp_set_workspace', { path })
   emit('project-opened', path)
 }
 </script>
