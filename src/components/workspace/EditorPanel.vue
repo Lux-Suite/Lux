@@ -24,7 +24,7 @@ interface FileEntry {
 }
 
 const filename = computed(
-    () => props.path.slice(props.projectPath.length).replace(/^[/\\]+/, "") || props.path,
+    () => props.path.slice(props.projectPath?.length).replace(/^[/\\]+/, "") || props.path,
 )
 
 const editorContainer = ref<HTMLDivElement | null>(null)

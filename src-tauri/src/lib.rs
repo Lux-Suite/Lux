@@ -4,7 +4,7 @@ mod utils;
 mod features;
 
 use crate::utils::{filesystem};
-use crate::features::{discord, terminal, typescript, git};
+use crate::features::{discord, terminal, typescript, git, lsp};
 
 fn parse_file_arg(args: Vec<String>) -> Option<String> {
     if args.len() > 1 {
@@ -23,7 +23,7 @@ pub fn run() {
             if let Some(file_path) = parse_file_arg(args) {
                 // Emit raw path to Vue
                 let _ = app.emit("context-menu-path", file_path);
-                
+
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.unminimize();
                     let _ = window.set_focus();
@@ -32,10 +32,12 @@ pub fn run() {
         }))
         .manage(terminal::Terminals::default())
         .manage(typescript::TypeScript::default())
+        .manage(lsp::Lsp::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::Terminals>().close_all();
                 let _ = typescript::typescript_stop(window.state::<typescript::TypeScript>());
+                window.state::<lsp::Lsp>().shutdown();
             }
         })
         .setup(|app| {
@@ -80,7 +82,13 @@ pub fn run() {
             terminal::terminal_close,
             typescript::typescript_start,
             typescript::typescript_send,
-            typescript::typescript_stop
+            typescript::typescript_stop,
+            lsp::lsp_channelsetup,
+            lsp::lsp_set_workspace,
+            lsp::lsp_document_change,
+            lsp::lsp_hover,
+            lsp::lsp_completion,
+            lsp::lsp_resolve_completion
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
