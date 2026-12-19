@@ -41,14 +41,10 @@ export default class LSPIntegration {
     }
   >();
 
-  private readonly selector: MonacoAPI.languages.LanguageSelector = [
-    "javascript",
-    "typescript",
-    "javascriptreact",
-    "typescriptreact",
-  ];
+  private readonly selector: string[];
 
-  constructor(monaco: typeof import("monaco-editor")) {
+  constructor(monaco: typeof import("monaco-editor"), selector: string[]) {
+    this.selector = selector;
     this.monaco = monaco;
     this.channel = new Channel<LSPChannelProtocol>();
 
@@ -143,7 +139,7 @@ export default class LSPIntegration {
    */
   private handleModelChange(
     model: MonacoAPI.editor.ITextModel,
-    event: MonacoAPI.editor.IModelContentChangedEvent,
+    event?: MonacoAPI.editor.IModelContentChangedEvent,
   ): void {
     if (model.isDisposed()) return;
 
@@ -151,7 +147,7 @@ export default class LSPIntegration {
     const params: DidChangeTextDocumentParams = {
       textDocument: {
         uri: model.uri.toString(),
-        version: event.versionId,
+        version: event?.versionId ?? model.getVersionId(),
       },
       contentChanges: [{ text: model.getValue() }],
     };
@@ -177,6 +173,7 @@ export default class LSPIntegration {
     position: MonacoAPI.Position,
     token: MonacoAPI.CancellationToken,
   ): Promise<MonacoAPI.languages.Hover | undefined> {
+    await this.documentQueue;
     await this.connectionReady;
     const version = model.getVersionId();
 
@@ -230,6 +227,7 @@ export default class LSPIntegration {
     };
 
     try {
+      await this.documentQueue;
       await this.connectionReady;
 
       if (token.isCancellationRequested || model.isDisposed()) return;
@@ -332,7 +330,10 @@ export default class LSPIntegration {
    */
   private trackModel(model: MonacoAPI.editor.ITextModel): void {
     const key = model.uri.toString();
+    if (model.uri.scheme !== "file") return;
+    if (!this.selector.includes(model.getLanguageId())) return;
     if (this.documents.has(key)) return;
+    this.handleModelChange(model);
 
     const listener = model.onDidChangeContent((event) => {
       this.handleModelChange(model, event);
@@ -346,7 +347,14 @@ export default class LSPIntegration {
    */
   private untrackModel(model: MonacoAPI.editor.ITextModel): void {
     const key = model.uri.toString();
-    console.log("Untracking model:", key);
+    if (!this.documents.has(key)) return;
+
+    this.documentQueue = this.documentQueue
+      .then(() => invoke<void>("lsp_document_close", { uri: key }))
+      .catch((error) => {
+        console.error("LSP document close failed:", error);
+      });
+
     this.documents.get(key)?.dispose();
     this.documents.delete(key);
   }

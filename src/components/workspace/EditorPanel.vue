@@ -3,7 +3,6 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { monaco, highlightingReady, getLanguage } from '../../features/monaco'
 import { invoke } from '@tauri-apps/api/core'
 import { emit as emitEvent } from '@tauri-apps/api/event'
-import { connectTypeScript } from '../../features/monaco/typescript'
 
 const props = defineProps<{
     path: string
@@ -36,8 +35,6 @@ let changeListener: monaco.IDisposable | undefined
 let saveAction: monaco.IDisposable | undefined
 let savedVersion: number | undefined
 let unmounted = false
-let languageService: monaco.IDisposable | undefined
-const languageError = ref('')
 
 function revealSearchMatch() {
     if (!editor || !props.searchRange) return
@@ -48,28 +45,16 @@ function revealSearchMatch() {
 
 watch(() => props.searchRange, revealSearchMatch, { flush: 'post' })
 
-async function connectLanguageService() {
-    if (!model || unmounted) return
-    languageService?.dispose()
-    languageService = undefined
-    languageError.value = ''
-    try {
-        languageService = await connectTypeScript(model, props.projectPath, message => { languageError.value = message })
-        if (unmounted) languageService?.dispose()
-    } catch (error) {
-        languageError.value = String(error)
-        console.error('Could not start TypeScript:', error)
-    }
-}
-
 watch(isUnsaved, value => {
     emit('dirty-change', value)
 })
 
 watch(
     () => props.active,
-    active => {
-        if (active) {
+    async active => {
+        if (!active) return
+        await highlightingReady
+        if (props.active && !unmounted) {
             void emitEvent('editor-active-file-changed', {
                 path: props.path,
                 language: getLanguage(props.path),
@@ -181,7 +166,6 @@ onMounted(async () => {
 
         editor.onDidFocusEditorText(() => emit('activate'))
         if (props.active) revealSearchMatch()
-        await connectLanguageService()
     } catch (error) {
         console.error('Failed to initialize editor:', error)
     }
@@ -192,7 +176,6 @@ onBeforeUnmount(() => {
     window.removeEventListener('keydown', handleSave)
     saveAction?.dispose()
     changeListener?.dispose()
-    languageService?.dispose()
     editor?.dispose()
     model?.dispose()
 })
@@ -213,23 +196,10 @@ onBeforeUnmount(() => {
         <div class="editor-body">
             <div ref="editorContainer" class="monaco-container" />
         </div>
-        <div v-if="languageError" class="language-error" :title="languageError">
-            {{ languageError }}
-            <button type="button" @click="connectLanguageService">Retry</button>
-        </div>
     </section>
 </template>
 
 <style scoped>
-.language-error {
-    padding: 4px 12px;
-    color: var(--ui-text-muted);
-    font-size: 12px;
-    max-height: 100px;
-    overflow: auto;
-    white-space: pre-wrap;
-}
-
 .editor-panel {
     display: flex;
     flex-direction: column;

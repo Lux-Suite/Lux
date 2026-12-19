@@ -24,10 +24,6 @@
     }
   },
   "bundle": {
-    "resources": {
-      "../node_modules/typescript/lib/": "typescript/",
-      "../node_modules/typescript/package.json": "typescript/package.json"
-    },
     "active": true,
     "targets": ["msi"],
     "icon": [

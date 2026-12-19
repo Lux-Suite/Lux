@@ -31,6 +31,7 @@ tauri-plugin-dialog = "2"
 ignore = "0.4"
 which = "7"
 lsp-types = "0.97"
+dotenvy = "0.15"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

@@ -3,8 +3,31 @@ use tauri::{Emitter, Manager};
 mod utils;
 mod features;
 
+use tauri::utils::config::AppDirectoriesOverride;
+use std::path::PathBuf;
 use crate::utils::{filesystem};
-use crate::features::{discord, terminal, typescript, git, lsp};
+use crate::features::{discord, terminal, git, lsp, extensions};
+
+#[cfg(debug_assertions)]
+fn dev_dir_override(context: &mut tauri::Context<tauri::Wry>) {
+    dotenvy::dotenv().ok();
+
+    let is_dev_mode = std::env::var("DEV_MODE")
+        .map(|val| matches!(val.trim().to_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+
+    if is_dev_mode {
+        if let Ok(dev_dir) = std::env::var("DEV_DATA_DIR") {
+            let trimmed = dev_dir.trim();
+            if !trimmed.is_empty() {
+                let path = PathBuf::from(trimmed);
+                let resolved = std::fs::canonicalize(&path).unwrap_or(path);
+                context.config_mut().app.app_directories_override =
+                    Some(AppDirectoriesOverride::Root(resolved));
+            }
+        }
+    }
+}
 
 fn parse_file_arg(args: Vec<String>) -> Option<String> {
     if args.len() > 1 {
@@ -18,6 +41,11 @@ fn parse_file_arg(args: Vec<String>) -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let mut context = tauri::generate_context!();
+
+    #[cfg(debug_assertions)]
+    dev_dir_override(&mut context);
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(file_path) = parse_file_arg(args) {
@@ -31,16 +59,20 @@ pub fn run() {
             }
         }))
         .manage(terminal::Terminals::default())
-        .manage(typescript::TypeScript::default())
         .manage(lsp::Lsp::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 window.state::<terminal::Terminals>().close_all();
-                let _ = typescript::typescript_stop(window.state::<typescript::TypeScript>());
                 window.state::<lsp::Lsp>().shutdown();
             }
         })
         .setup(|app| {
+            let extensions = extensions::load_extensions(
+                app.handle(),
+                app.state::<lsp::Lsp>().inner(),
+            )?;
+            app.manage(extensions);
+
             let args: Vec<String> = env::args().collect();
             if let Some(file_path) = parse_file_arg(args) {
                 let app_handle = app.handle().clone();
@@ -80,16 +112,15 @@ pub fn run() {
             terminal::terminal_write,
             terminal::terminal_resize,
             terminal::terminal_close,
-            typescript::typescript_start,
-            typescript::typescript_send,
-            typescript::typescript_stop,
+            extensions::extension_languages,
             lsp::lsp_channelsetup,
             lsp::lsp_set_workspace,
             lsp::lsp_document_change,
+            lsp::lsp_document_close,
             lsp::lsp_hover,
             lsp::lsp_completion,
             lsp::lsp_resolve_completion
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }

@@ -39,7 +39,7 @@ pub struct Lsp {
     workspace: Mutex<Option<PathBuf>>,
     channel: Mutex<Option<Channel<LSPChannelProtocol>>>,
     servers: Mutex<HashMap<String, Arc<Server>>>,
-    config: Mutex<HashMap<String, ServerConfig>>,
+    config: Mutex<Vec<(String, ServerConfig)>>,
 }
 
 impl Lsp {
@@ -48,7 +48,7 @@ impl Lsp {
         self.config
             .lock()
             .map_err(|e| e.to_string())?
-            .insert(id, config);
+            .push((id, config));
         Ok(())
     }
 
@@ -74,7 +74,6 @@ impl Lsp {
 
 struct Server {
     id: String,
-    config: ServerConfig,
     child: Mutex<Child>,
     stdin: Mutex<ChildStdin>,
     pending: Arc<Mutex<HashMap<u64, mpsc::Sender<Value>>>>,
@@ -186,7 +185,6 @@ fn spawn_server(
     let pending = Arc::new(Mutex::new(HashMap::<u64, mpsc::Sender<Value>>::new()));
     let server = Arc::new(Server {
         id: id.clone(),
-        config: config.clone(),
         child: Mutex::new(child),
         stdin: Mutex::new(stdin),
         pending: pending.clone(),
@@ -244,6 +242,7 @@ fn spawn_server(
         "rootUri": file_uri(&root),
         "capabilities": {
             "textDocument": {
+                "publishDiagnostics": {"versionSupport": true},
                 "hover": {"contentFormat": ["markdown", "plaintext"]},
                 "completion": {"completionItem": {"snippetSupport": true}}
             }
@@ -300,27 +299,33 @@ fn uri_path(uri: &str) -> Result<PathBuf, String> {
     Ok(PathBuf::from(path))
 }
 
-fn server_for(state: &Lsp, uri: &str) -> Result<Option<Arc<Server>>, String> {
+fn server_for(state: &Lsp, uri: &str) -> Result<Option<(Arc<Server>, String)>, String> {
     let path = uri_path(uri)?;
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
+    let filename = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
         .to_lowercase();
-    let config = state
-        .config
-        .lock()
-        .map_err(|e| e.to_string())?
+    let configs = state.config.lock().map_err(|e| e.to_string())?;
+    let config = configs
         .iter()
-        .find(|(_, c)| {
-            c.extensions
+        .rev()
+        .filter_map(|(id, config)| {
+            let length = config
+                .extensions
                 .iter()
-                .any(|x| x.trim_start_matches('.').eq_ignore_ascii_case(&ext))
+                .filter(|suffix| filename.ends_with(suffix.as_str()))
+                .map(String::len)
+                .max()?;
+            Some((length, id, config))
         })
-        .map(|(k, v)| (k.clone(), v.clone()));
+        .max_by_key(|(length, _, _)| *length)
+        .map(|(_, id, config)| (id.clone(), config.clone()));
+    drop(configs);
     let Some((id, config)) = config else {
         return Ok(None);
     };
+    let language = config.language_id.clone();
     if let Some(server) = state
         .servers
         .lock()
@@ -328,13 +333,14 @@ fn server_for(state: &Lsp, uri: &str) -> Result<Option<Arc<Server>>, String> {
         .get(&id)
         .cloned()
     {
-        return Ok(Some(server));
+        return Ok(Some((server, language)));
     }
     let root = state
         .workspace
         .lock()
         .map_err(|e| e.to_string())?
         .clone()
+        .or_else(|| path.parent().map(PathBuf::from))
         .ok_or("No LSP workspace selected")?;
     send_status(state, &id, ServerState::Starting, None);
     match spawn_server(
@@ -350,7 +356,7 @@ fn server_for(state: &Lsp, uri: &str) -> Result<Option<Arc<Server>>, String> {
                 .map_err(|e| e.to_string())?
                 .insert(id.clone(), server.clone());
             send_status(state, &id, ServerState::Ready, None);
-            Ok(Some(server))
+            Ok(Some((server, language)))
         }
         Err(error) => {
             send_status(state, &id, ServerState::Failed, Some(error.clone()));
@@ -381,10 +387,9 @@ pub fn lsp_document_change(
     state: State<Lsp>,
 ) -> Result<(), String> {
     let uri = params.text_document.uri.as_str().to_owned();
-    let Some(server) = server_for(&state, &uri)? else {
+    let Some((server, language)) = server_for(&state, &uri)? else {
         return Ok(());
     };
-    let language = server.config.language_id.clone();
     let mut opened = server.opened.lock().map_err(|e| e.to_string())?;
     if opened.insert(uri.to_string()) {
         let text = params
@@ -408,6 +413,26 @@ pub fn lsp_document_change(
 }
 
 #[tauri::command]
+pub fn lsp_document_close(uri: String, state: State<Lsp>) -> Result<(), String> {
+    let servers = state.servers.lock().map_err(|e| e.to_string())?;
+    for server in servers.values() {
+        if server
+            .opened
+            .lock()
+            .map_err(|e| e.to_string())?
+            .remove(&uri)
+        {
+            notify(
+                server,
+                "textDocument/didClose",
+                &json!({ "textDocument": { "uri": uri } }),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn lsp_hover(params: HoverParams, state: State<Lsp>) -> Result<Option<Hover>, String> {
     let uri = params
         .text_document_position_params
@@ -415,7 +440,7 @@ pub fn lsp_hover(params: HoverParams, state: State<Lsp>) -> Result<Option<Hover>
         .uri
         .as_str();
     Ok(match server_for(&state, uri)? {
-        Some(server) => request(&server, "textDocument/hover", &params)?,
+        Some((server, _)) => request(&server, "textDocument/hover", &params)?,
         None => None,
     })
 }
@@ -434,7 +459,7 @@ pub fn lsp_completion(
 ) -> Result<CompletionResult, String> {
     let uri = params.text_document_position.text_document.uri.as_str();
     match server_for(&state, uri)? {
-        Some(server) => Ok(CompletionResult {
+        Some((server, _)) => Ok(CompletionResult {
             server_id: server.id.clone(),
             result: request(&server, "textDocument/completion", &params)?,
         }),
@@ -459,4 +484,73 @@ pub fn lsp_resolve_completion(
         .cloned()
         .ok_or("LSP server is not running")?;
     request(&server, "completionItem/resolve", &item)
+}
+
+#[test]
+#[ignore = "Requires the TypeScript extension in DEV_EXTENSIONS_DIR and Node.js"]
+fn typescript_adapter() {
+    dotenvy::dotenv().ok();
+    let dir = PathBuf::from(std::env::var("DEV_EXTENSIONS_DIR").unwrap()).join("typescript");
+    let state = Lsp::default();
+    let (tx, rx) = mpsc::channel();
+    *state.channel.lock().unwrap() = Some(Channel::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(data) = body {
+            if data.contains("diagnostics") && data.contains("2322") {
+                let _ = tx.send(());
+            }
+        }
+        Ok(())
+    }));
+    super::extensions::load_extension(&dir, &state, &[]).unwrap();
+    let uri = file_uri(&dir.join("sample.ts"));
+    let (server, language) = server_for(&state, &uri).unwrap().unwrap();
+    assert_eq!(language, "typescript");
+    let (other, language) = server_for(&state, &file_uri(&dir.join("sample.jsx")))
+        .unwrap()
+        .unwrap();
+    assert!(Arc::ptr_eq(&server, &other));
+    assert_eq!(language, "javascriptreact");
+    notify(
+        &server,
+        "textDocument/didOpen",
+        &json!({
+            "textDocument": {
+                "uri": uri,
+                "languageId": "typescript",
+                "version": 1,
+                "text": "const greeting = 'hello';\ngreeting.to"
+            }
+        }),
+    )
+    .unwrap();
+
+    let hover: Option<Hover> = request(
+        &server,
+        "textDocument/hover",
+        &json!({"textDocument":{"uri":uri},"position":{"line":0,"character":8}}),
+    )
+    .unwrap();
+    assert!(hover.is_some());
+    let items: Option<CompletionResponse> = request(
+        &server,
+        "textDocument/completion",
+        &json!({"textDocument":{"uri":uri},"position":{"line":1,"character":11}}),
+    )
+    .unwrap();
+    assert!(
+        serde_json::to_string(&items)
+            .unwrap()
+            .contains("toUpperCase")
+    );
+    notify(
+        &server,
+        "textDocument/didChange",
+        &json!({
+            "textDocument": { "uri": uri, "version": 2 },
+            "contentChanges": [{ "text": "const value: number = 'wrong';" }]
+        }),
+    )
+    .unwrap();
+    rx.recv_timeout(Duration::from_secs(10))
+        .expect("Expected diagnostic TS2322");
 }
