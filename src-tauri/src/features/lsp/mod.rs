@@ -30,6 +30,7 @@ pub struct ServerConfig {
     pub command: String,
     pub args: Vec<String>,
     pub extensions: Vec<String>,
+    pub filenames: Vec<String>,
     pub language_id: String,
     pub initialization_options: Option<Value>,
 }
@@ -311,6 +312,10 @@ fn server_for(state: &Lsp, uri: &str) -> Result<Option<(Arc<Server>, String)>, S
         .iter()
         .rev()
         .filter_map(|(id, config)| {
+            if config.filenames.contains(&filename) {
+                return Some((usize::MAX, id, config));
+            }
+
             let length = config
                 .extensions
                 .iter()

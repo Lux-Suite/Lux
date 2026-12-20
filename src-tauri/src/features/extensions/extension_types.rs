@@ -45,7 +45,12 @@ pub struct LanguageServer {
 pub struct Language {
     pub id: String,
     pub name: String,
+
+    #[serde(default)]
     pub extensions: Vec<String>,
+
+    #[serde(default)]
+    pub filenames: Vec<String>,
     pub grammar: Option<Grammar>,
 }
 
@@ -60,6 +65,7 @@ pub struct ExtensionLanguage {
     pub id: String,
     pub name: String,
     pub extensions: Vec<String>,
+    pub filenames: Vec<String>,
     pub grammar: Option<serde_json::Value>,
     pub has_server: bool,
 }

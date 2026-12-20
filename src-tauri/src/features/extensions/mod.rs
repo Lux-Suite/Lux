@@ -107,11 +107,18 @@ pub(super) fn load_extension(
 
     let mut language_ids = HashSet::new();
     for language in &mut manifest.languages {
-        if language.id.trim().is_empty() || language.extensions.is_empty() {
-            return Err("Each language needs an id and file extensions".to_owned());
+        if language.id.trim().is_empty()
+            || (language.extensions.is_empty() && language.filenames.is_empty())
+        {
+            return Err("Each language needs an id and extensions or filenames".to_owned());
         }
         if !language_ids.insert(&language.id) {
             return Err(format!("Duplicate language id: {}", language.id));
+        }
+        for filename in &language.filenames {
+            if filename.trim().is_empty() || filename.contains(['/', '\\']) {
+                return Err(format!("Invalid filename for {}", language.id));
+            }
         }
         for extension in &mut language.extensions {
             let suffix = extension.trim().trim_start_matches('.');
@@ -178,6 +185,7 @@ pub(super) fn load_extension(
                     command: command.clone(),
                     args: args.clone(),
                     extensions: language.extensions.clone(),
+                    filenames: language.filenames.iter().map(|name| name.to_lowercase()).collect(),
                     language_id: language.id.clone(),
                     initialization_options: initialization_options.clone(),
                 },
@@ -247,6 +255,7 @@ pub fn extension_languages(state: tauri::State<'_, Extensions>) -> Vec<Extension
                 id: language.id.clone(),
                 name: language.name.clone(),
                 extensions: language.extensions.clone(),
+                filenames: language.filenames.clone(),
                 grammar,
                 has_server: extension.manifest.lsp.is_some(),
             });

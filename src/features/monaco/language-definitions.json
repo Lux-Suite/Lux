@@ -10,16 +10,6 @@
     "extensions": [".html"]
   },
   {
-    "id": "vue",
-    "grammar": "vue",
-    "extensions": [".vue"]
-  },
-  {
-    "id": "rust",
-    "grammar": "rust",
-    "extensions": [".rs"]
-  },
-  {
     "id": "markdown",
     "grammar": "markdown",
     "extensions": [".md", ".markdown"]

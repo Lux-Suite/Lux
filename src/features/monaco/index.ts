@@ -12,7 +12,7 @@ import LSPIntegration from "../lsp";
 interface LanguageDefinition {
   id: string;
   grammar: BundledLanguage;
-  extensions: string[];
+  extensions?: string[];
   filenames?: string[];
 }
 
@@ -20,11 +20,13 @@ interface ExtensionLanguage {
   id: string;
   name: string;
   extensions: string[];
+  filenames: string[];
   grammar: LanguageRegistration | null;
   hasServer: boolean;
 }
 
 const bundled = definitions as LanguageDefinition[];
+let languages: (LanguageDefinition | ExtensionLanguage)[] = bundled;
 let extensions: { extension: string; id: string }[] = [];
 let lspIntegration: LSPIntegration;
 
@@ -44,10 +46,10 @@ const highlightingReady = (async () => {
       return [];
     });
 
-  const languages = [...contributed, ...bundled];
+  languages = [...contributed, ...bundled];
   extensions = languages
     .flatMap((language) =>
-      language.extensions.map((extension) => ({
+      (language.extensions ?? []).map((extension) => ({
         extension: extension.toLowerCase(),
         id: language.id,
       })),
@@ -67,9 +69,8 @@ const highlightingReady = (async () => {
       monaco.languages.register({
         id: language.id,
         extensions: language.extensions,
-        ...("name" in language
-          ? { aliases: [language.name] }
-          : { filenames: language.filenames }),
+        filenames: language.filenames,
+        aliases: "name" in language ? [language.name] : undefined,
       });
 
       registered.add(language.id);
@@ -111,7 +112,7 @@ const highlightingReady = (async () => {
 function getLanguage(path: string): string {
   const filename = path.split(/[\\/]/).pop()?.toLowerCase() ?? "";
 
-  const exact = bundled.find((language) =>
+  const exact = languages.find((language) =>
     language.filenames?.some((name) => name.toLowerCase() === filename),
   );
 
