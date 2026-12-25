@@ -36,7 +36,7 @@ const stagedFiles = ref<ChangedFile[]>([])
 const changedFiles = ref<ChangedFile[]>([])
 const changeCount = computed(() => stagedFiles.value.length + changedFiles.value.length)
 const committed_changes = ref(0)
-const has_commited_changes = computed(() => committed_changes.value > 0)
+const has_commited_changes = computed(() => committed_changes.value >= 1)
 const pushMode = computed(() => changeCount.value === 0)
 const canSubmit = computed(() => !busy.value && Boolean(
   pushMode.value ? branch.value : message.value.trim(),
