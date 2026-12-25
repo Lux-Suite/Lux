@@ -40,7 +40,7 @@ const has_commited_changes = computed(() => committed_changes.value >= 1)
 const pushMode = computed(() => changeCount.value === 0)
 const canSubmit = computed(() => !busy.value && Boolean(
   pushMode.value ? branch.value : message.value.trim(),
-) && has_commited_changes)
+) && (has_commited_changes.value || stagedFiles.value.length > 0))
 
 
 
