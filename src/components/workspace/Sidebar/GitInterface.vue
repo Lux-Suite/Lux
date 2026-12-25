@@ -33,10 +33,14 @@ const showChanges = ref(true)
 const stagedFiles = ref<ChangedFile[]>([])
 const changedFiles = ref<ChangedFile[]>([])
 const changeCount = computed(() => stagedFiles.value.length + changedFiles.value.length)
+const committed_changes = ref(0)
+const has_commited_changes = computed(() => committed_changes.value > 0)
 const pushMode = computed(() => changeCount.value === 0)
 const canSubmit = computed(() => !busy.value && Boolean(
   pushMode.value ? branch.value : message.value.trim(),
-))
+) && has_commited_changes)
+
+
 
 function readStatus(status: string) {
   const [header = '', ...entries] = status.split('\0')
@@ -145,10 +149,12 @@ function submitChanges() {
   void runGit(async projectPath => {
     if (shouldPush) {
       await invoke<void>('push_git', { projectPath })
+      committed_changes.value = 0
       return
     }
     if (!hasStagedFiles) await invoke<void>('stage_all', { projectPath })
     await invoke<void>('commit', { projectPath, message: text })
+    committed_changes.value++
     if (version === props.projectVersion && message.value.trim() === text) message.value = ''
   })
 }
