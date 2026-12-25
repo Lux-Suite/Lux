@@ -20,6 +20,7 @@ const message = ref('')
 const branch = ref('')
 const branches = ref<{ ref: string; upstream: string }[]>([])
 const currentBranchRef = computed(() => `refs/heads/${branch.value}`)
+
 const branchItems = computed(() => {
   const local = branches.value.filter(branch => branch.ref.startsWith('refs/heads/'))
   const remote = branches.value.filter(branch => branch.ref.startsWith('refs/remotes/'))
@@ -28,6 +29,7 @@ const branchItems = computed(() => {
     value: branch.ref,
   })))
 })
+
 const showStaged = ref(true)
 const showChanges = ref(true)
 const stagedFiles = ref<ChangedFile[]>([])
