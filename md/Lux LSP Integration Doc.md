@@ -40,9 +40,11 @@ milestones:
 - [X] Set up LSPIntegration class and pass in Monaco, initializing it from Monaco setup.
 - [X] Move document tracking into the class, watching models open, change, and close without calls from the editor component.
 - [X] Track model listeners to allow easy clean up when models close or the integration is disposed.
-- [ ] Get Rust launching a server and handling LSP messages, including initialization.
-- [ ] Connect the document hooks to Rust so the server receives open files and their edits.
-- [ ] Get diagnostics and hover working with the Monaco/LSP conversions, then add completions.
-- [ ] Hook up successful saves and server cleanup, then remove the old TS integration calls once the replacement works.
+- [X] Get Rust launching a server and handling LSP messages, including initialization.
+- [X] Connect the document hooks to Rust so the server receives open files and their edits.
+- [X] Get diagnostics and hover working with the Monaco/LSP conversions, then add completions.
+- [X] Hook up successful saves and server cleanup, then remove the old TS integration calls once the replacement works.
 
-last edit: 12/5/26
+last edit: 12/24/26
+
+LSP integration is complete.
