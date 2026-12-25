@@ -36,7 +36,7 @@ const changeCount = computed(() => stagedFiles.value.length + changedFiles.value
 const pushMode = computed(() => changeCount.value === 0)
 const canSubmit = computed(() => !busy.value && Boolean(
   pushMode.value ? branch.value : message.value.trim(),
-) && changeCount.value != 0)
+))
 
 function readStatus(status: string) {
   const [header = '', ...entries] = status.split('\0')
