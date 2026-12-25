@@ -152,11 +152,13 @@ function submitChanges() {
     if (shouldPush) {
       await invoke<void>('push_git', { projectPath })
       committed_changes.value = 0
+      console.log(committed_changes.value)
       return
     }
     if (!hasStagedFiles) await invoke<void>('stage_all', { projectPath })
     await invoke<void>('commit', { projectPath, message: text })
     committed_changes.value++
+     console.log(committed_changes.value)
     if (version === props.projectVersion && message.value.trim() === text) message.value = ''
   })
 }
